@@ -3,35 +3,26 @@
 **A stateless, test-verified coding harness for local LLMs — deterministic code, not the model, decides when a task is done.**
 
 ```mermaid
-flowchart TD
-    Plan["1. Plan & Index\nYour IDE / MCP Client + 0-LLM AST Index (init_repo)\nBottom-Up Import Order · Red-Before-Green Pre-Check"]
+flowchart LR
+    Plan["1. Plan & AST Index\ninit_repo · Import Order"]
+    Loop["2. Stateless Loop\nFresh Prompt · write_roots"]
+    LLM["Local LLM (/v1)\n16K · Thinking OFF"]
+    Gate{"3. Docker Gate\nTests + Prove"}
+    Commit["Clean Git Commit\n0 Regressions"]
 
-    subgraph Loop ["2. Stateless Local Coding Loop (16K Context, Thinking OFF)"]
-        Step["Fresh Prompt per Step\nLive Files + AST Slices + Governing D-### Rules\nHard-Enforced write_roots + Syntax Guard"]
-        LLM["Any Local LLM (/v1)\nllama-server · LM Studio · Ollama · vLLM"]
-        Step <--> LLM
-    end
+    Fix["4. F-### Repair (1-2x)\nAST Slice · Checkpoint"]
+    Promote["Promote Test + D-###"]
+    Esc["escalation_F-###.md\nOptional Cloud Diff"]
+    Rollback["Safe Git Rollback\n0 Broken Code"]
 
-    Gate{"3. Isolated Docker Gate\n--network none · Tests + Prove + Regressions"}
-
-    Commit["Clean Git Commit on Your Branch\n0 Accepted Regressions"]
-
-    subgraph Repair ["4. Self-Repair & Escalation Loop (Immutable F-### Contract)"]
-        Fix["Bounded AST-Scoped Repair (1-2 Tries)\nAuto-Adapts: template · numbered_parts · loop_collapse Checkpoint-Resume"]
-        Promote["Promote Permanent Regression Test\n+ Log Root Cause as D-### Rule"]
-        Esc["Retry Cap Hit -> Write escalation_F-###.md\nAST Slice + 1-Hop Signatures + Rejected Diffs + Gate"]
-        Cloud["Optional Cloud Model / Chat\nReturns Unified Diff -> Re-Verified by Local Gate"]
-        Rollback["Safe Git Rollback\n0 Broken Code Left Behind"]
-    end
-
-    Plan --> Step
-    Step --> Gate
-    Gate -- "All Pass" --> Commit
-    Gate -- "Fail / Edge Audit" --> Fix
-    Fix -- "Passes Gate" --> Promote --> Commit
-    Fix -- "Cap Reached" --> Esc
-    Esc -- "Apply Cloud Patch" --> Cloud --> Gate
-    Esc -- "Stop Here" --> Rollback
+    Plan --> Loop --> Gate
+    Loop <--> LLM
+    Gate -- Pass --> Commit
+    Gate -- Fail --> Fix
+    Fix -- Pass --> Promote --> Commit
+    Fix -- Cap --> Esc
+    Esc -- Patch --> Gate
+    Esc -- Stop --> Rollback
 
     style Commit fill:#1b4332,stroke:#52b788,color:#ffffff
     style Gate fill:#1d3557,stroke:#457b9d,color:#ffffff
@@ -101,4 +92,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 | **[docs/FINDINGS.md](docs/FINDINGS.md)** | Full research record, ablations, limits, and related work (`DECISIONS.md`, `EXPERIMENTS.md`, `RULINGS.md`) |
 
 ---
-Built from private commit `fcf008823ae2210156f18e7c9fa2e28fc10c0dde`.
+Built from private commit `39cb2ac17ac3d8d51d57bcc7c9a571c1cdad2606`.
