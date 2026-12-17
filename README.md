@@ -56,6 +56,15 @@ flowchart TD
 | **All 13 probe models** *(312 Full Locarness runs)* | — | — | **0** vs **463** | — |
 | **SWE-bench Verified pilot** *(Lite adapter, N=28)* | **10 / 28 (35.7%)** | 9 / 28 (32.1%) | `0` infra errors | **5.76× faster · 11.6× fewer tokens** |
 
+## Token Economics & Overhead
+
+| Metric | Measured Number | Why It Matters |
+|---|---|---|
+| **MCP schema overhead** (`locarness-slice-mcp`, 8 tools) | **`~1,551` tokens** (`6,207` chars) | Slim footprint before your first prompt — leaves 16K context wide open |
+| **Output tokens (Spreadsheet Probe)** | **3.7× – 7.2× fewer** (`~3K` vs `10K–22K`) | No thinking-token runaway; **~90%+ KV prefix cache hits** on prompt tokens |
+| **Output tokens (SWE-bench Verified pilot)** | **11.6× fewer** (`45.6K` vs `528.5K`) | Also **−19.8% prompt tokens** (`2.69M` vs `3.35M`) and **5.76× faster** wall time |
+| **Engine A/B control** (`UD-IQ4_XS`: Seppia vs `llama.cpp`) | **Identical `22 / 24`** (`0` regressions) | Gains come from the harness structure, not inference-engine quirks |
+
 ## Pick Your Setup (Lightweight → Full)
 
 | Mode | Best For | What You Need |
@@ -92,4 +101,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 | **[docs/FINDINGS.md](docs/FINDINGS.md)** | Full research record, ablations, limits, and related work (`DECISIONS.md`, `EXPERIMENTS.md`, `RULINGS.md`) |
 
 ---
-Built from private commit `d83dcc6143bcd797b4856dbc582ef86f077d72c6`.
+Built from private commit `fcf008823ae2210156f18e7c9fa2e28fc10c0dde`.
