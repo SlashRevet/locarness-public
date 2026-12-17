@@ -92,4 +92,8 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 | **[docs/FINDINGS.md](docs/FINDINGS.md)** | Full research record, ablations, limits, and related work (`DECISIONS.md`, `EXPERIMENTS.md`, `RULINGS.md`) |
 
 ---
-Built from private commit `39cb2ac17ac3d8d51d57bcc7c9a571c1cdad2606`.
+
+*Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
+
+---
+Built from private commit `363077fbbd1a7adb27b453f51cf841ad56ec82ab`.
