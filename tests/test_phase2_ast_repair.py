@@ -227,13 +227,14 @@ def test_loop_collapse_detection_and_checkpoint_resume(tmp_path):
     note = build_checkpoint_resume_note(ws, loop)
     assert "Checkpoint Resume" in note and "+    return a + b + 1" in note
 
-    # 3. Read-only repetition loop detection
-    read_rows = [
-        {"action": "read_file", "args": {"path": "src/math_ops.py"}},
-        {"action": "read_file", "args": {"path": "src/math_ops.py"}},
-        {"action": "read_file", "args": {"path": "src/math_ops.py"}},
-        {"action": "read_file", "args": {"path": "src/math_ops.py"}},
-    ]
+    # 3. Read-only repetition loop detection (works with both dict and sqlite3.Row)
+    import sqlite3
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.execute("CREATE TABLE t (action TEXT, call TEXT)")
+    for _ in range(4):
+        con.execute("INSERT INTO t VALUES ('read_file', '{\"path\": \"src/math_ops.py\"}')")
+    read_rows = con.execute("SELECT action, call FROM t").fetchall()
     ro_loop = detect_loop_collapse(read_rows, ["ok"] * 4)
     assert ro_loop["detected"] and ro_loop["kind"] == "read_only"
     ro_note = build_checkpoint_resume_note(tmp_path / "clean_non_git", ro_loop)

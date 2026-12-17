@@ -23,9 +23,14 @@ def detect_loop_collapse(
         return {"detected": True, "kind": "repeat_step", "evidence": "LOOP-5 exact step repetition"}
     rows = step_rows or []
     if len(rows) >= 4:
-        actions = [str(r.get("action") or "") for r in rows]
+        def _val(r, key: str) -> str:
+            try:
+                return str(r[key] or "")
+            except (KeyError, IndexError, TypeError):
+                return ""
+        actions = [_val(r, "action") for r in rows]
         edits = sum(1 for a in actions if a in _EDIT_ACTIONS)
-        reads = [str(r.get("args") or "") for r, a in zip(rows, actions) if a in _READ_ACTIONS]
+        reads = [_val(r, "args") or _val(r, "call") for r, a in zip(rows, actions) if a in _READ_ACTIONS]
         if edits == 0 and len(reads) >= 4 and len(set(reads)) < len(reads):
             return {"detected": True, "kind": "read_only", "evidence": f"{len(reads)} reads with 0 edits"}
     return {"detected": False, "kind": None, "evidence": ""}
