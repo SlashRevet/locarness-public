@@ -1,0 +1,129 @@
+"""The code-mode run's prompt (split out of run.py, D-047 a).
+
+Prompt order, stable to volatile, so consecutive steps share their prefix (FEED-5):
+    system rules + actions           frozen
+    project spec, domain decisions   frozen for the run
+    the item                         frozen
+    steps so far                     append-only
+    current files                    rebuilt every step
+D-106 (`files_first`, on by default since R-262): the current files before the steps so far, the notices last, so a step that changed no file
+reuses the server's cached prefix through the files (the server re-read 96 % of every prompt otherwise, R-242).
+OUT-1: the prompt is estimated before sending and trimmed until the output room fits.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from .actions import Action, describe
+from .blocks import one_liner
+from .fileview import LAST_RESORT_FILES, FileView
+from .reply_forms import JSON_CLOSING, JSON_RULE
+from .run_types import ACTIONS, RunConfig, StepView
+from .sandbox import clip
+from .store import Store
+
+CHARS_PER_TOKEN = 3.0  # conservative; P0 measured ~3.6 for code-heavy prompts
+
+
+OPENING = "You are a careful software engineer working in a repository, one action at a time."
+
+
+def system_text(actions: list[Action], extra_rules: str = "", opening: str | None = None, reply_rule: str = JSON_RULE) -> str:
+    """The system message: an opening (ROLE-1 varies only this), the reply form's rule (D-201: JSON by default), actions,
+    and rules. Hooks add actions and rule lines (frozen for the run)."""
+    return f"""{opening or OPENING}
+
+{reply_rule}
+
+Actions:
+{describe(actions)}
+
+Rules:
+- Change only writable files. Never modify tests.
+- The current content of the files is shown below on each step; read_file is for other files.
+- Prefer `replace` for small changes; `write_file` for new files or rewrites; `append_file` to write a long file in several parts.
+- Run the tests before you call `done`.
+- Decisions listed below are binding. If the task conflicts with one, use `to_plan` and explain.
+{extra_rules}"""
+
+
+SYSTEM = system_text(ACTIONS)
+
+
+class PromptBuilder:
+    """Builds every step's prompt for one run. `fed` is the run's list of record ids fed to the model:
+    the frozen prefix appends the binding records it shows, so the step log can cite them."""
+
+    def __init__(self, store: Store, item_id: str, item, plan, cfg: RunConfig, ws: Path, fed: list[str],
+                 system: str = SYSTEM, view: FileView | None = None, closing: str = JSON_CLOSING):
+        self.store, self.item_id, self.item, self.plan, self.cfg, self.ws, self.fed = store, item_id, item, plan, cfg, ws, fed
+        self.system, self.view, self.closing = system, view, closing  # R-668: the closing line is the reply form's
+        self.frozen = self._frozen_prefix()
+
+    def _frozen_prefix(self) -> str:
+        """Spec, binding records of the item's domains, and the item: identical for every step."""
+        parts = []
+        if self.cfg.spec:
+            parts.append(f"# Project conventions\n{self.cfg.spec.strip()}")
+        bind = []
+        for tag in self.item.domains:
+            for kind, label in (("D", "decision"), ("S", "steer")):
+                for rec in self.store.records(kind=kind, domain=tag, status="active"):
+                    if rec.id not in self.fed:
+                        self.fed.append(rec.id)
+                        bind.append(f"- {rec.id} ({label}, {tag}): {rec.title}" + (f" — {rec.body}" if rec.body else ""))
+        if bind:
+            parts.append("# Decisions and steers for this work (binding)\n" + "\n".join(bind))
+        frame = self.plan["frame"]
+        parts.append(
+            f"# Task {self.item_id}: {self.item.title}\n"
+            + (f"Frame: {frame}\n\n" if frame else "")  # PLAN-5: names the task type before the details
+            + f"{self.item.body.strip()}\n\n"
+            f"Domain: {self.plan['primary_tag']}. Acceptance: `{self.plan['accept_cmd']}` must pass."
+        )
+        return "\n\n".join(parts)
+
+    def history(self, steps: list[StepView], collapse_before: int = 0) -> str:
+        if not steps:
+            return "(none yet)"
+        out = []
+        for s in steps:
+            if (line := self.view.collapse(s, s is steps[-1])) is not None:  # VIEW-1: an older read of a file shown whole
+                out.append(line)
+                continue
+            args = {k: (f"<{len(v)} chars>" if isinstance(v, str) and len(v) > 120 else v) for k, v in s.args.items()}
+            if s.n <= collapse_before and s is not steps[-1]:  # OUT-1: older steps shrink to one line; FEED-1-latest: never the latest (its answer is what the model asked for, READ-2, D-056; L3 on RustProject, 2026-10-12)
+                out.append(f"[{s.n}] {s.action or 'INVALID'} {json.dumps(args)[:100]} -> {one_liner(s.result) if s.result else ''}")
+            else:
+                out.append(f"[{s.n}] note: {s.note}\n    action: {s.action or 'INVALID'} {json.dumps(args)}\n    result: {s.result}")
+        return "\n\n".join(out)
+
+    def files(self, clip_chars: int, max_files: int | None = None) -> str:
+        """The "Current files" section: the file view's (VIEW-1, D-072), then the inventory of listed roots (INV-1, D-084)."""
+        shown = self.view.shown(clip_chars, max_files)
+        inventory = self.view.inventory()
+        return f"{shown}\n\n{inventory}" if inventory else shown
+
+    def build(self, steps: list[StepView], notices: list[str], tail: str = "") -> tuple[list[dict], int]:
+        """Messages for the next step and their estimated size; trimmed until the output room fits (OUT-1)."""
+        limit = self.cfg.context_tokens - self.cfg.output_reserve
+        attempts = [  # FEED-1 (D-116): the files are cut before the history is collapsed; the history is what the model did and saw
+            (0, self.cfg.file_clip, None),
+            (0, self.cfg.file_clip // 3, 8),  # FEED-1-files-first: eight ranked files whole, every step still whole (L3 on RustProject)
+            (len(steps) - 3, self.cfg.file_clip, None),
+            (len(steps) - 3, self.cfg.file_clip // 3, 8),
+            (len(steps), self.cfg.file_clip // 3, 8),
+            (len(steps), 1500, LAST_RESORT_FILES),  # the last resort: D-096 cuts own edits back only here (R-558)
+        ]
+        notice_text = ("# Notices from the harness\n" + "\n".join(f"- {n}" for n in notices) + "\n\n") if notices else ""
+        for collapse, file_clip, max_files in attempts:
+            history = f"# Steps so far\n{self.history(steps, collapse)}\n\n"
+            files = f"# Current files\n{self.files(file_clip, max_files)}\n\n"
+            body = files + history + notice_text if self.cfg.files_first else history + notice_text + files  # D-106
+            user = f"{self.frozen}\n\n{body}{tail}{self.closing}"  # CLOSING-form: R-668
+            messages = [{"role": "system", "content": self.system}, {"role": "user", "content": user}]
+            est = int(sum(len(m["content"]) for m in messages) / CHARS_PER_TOKEN)
+            if est <= limit:
+                return messages, est
+        return messages, est

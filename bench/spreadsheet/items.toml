@@ -1,0 +1,406 @@
+# Benchmark backlog, P0 subset (items E01–E10). Each item names its exact API, as a G2 item from
+# Claude would. `visible` is the acceptance test the model sees; `hidden` is used for scoring only.
+
+[[item]]
+id = "E01"
+domain = "expr"
+title = "Tokenizer"
+visible = "test_e01_tokens.py"
+set = "regression"
+hidden = "test_e01_tokens_hidden.py"
+request = """
+Create `sheet/errors.py` with `class SheetSyntaxError(ValueError)`.
+Create `sheet/tokens.py` with a frozen dataclass `Token(kind: str, text: str, pos: int)` and
+`tokenize(src: str) -> list[Token]`:
+- NUMBER: digits with an optional decimal part: `12`, `3.14`, `.5`, `5.`
+- OP: one of `+ - * / ^`
+- LPAREN `(` and RPAREN `)`
+- whitespace is skipped; `pos` is the index of the token's first character
+- any other character raises SheetSyntaxError
+- an empty or blank string gives an empty list
+"""
+
+[[item]]
+id = "E02"
+domain = "expr"
+title = "Parser"
+visible = "test_e02_parser.py"
+set = "regression"
+hidden = "test_e02_parser_hidden.py"
+request = """
+Create `sheet/ast.py` with frozen dataclasses `Num(value: Decimal)`, `Neg(operand)`, and
+`BinOp(op: str, left, right)`.
+Create `sheet/parser.py` with `parse(src: str)` that returns the syntax tree, using `tokenize`.
+Precedence, lowest first: `+ -` (left-assoc), `* /` (left-assoc), `^` (RIGHT-assoc), unary `-`/`+`,
+then numbers and parentheses. Unary minus binds tighter than `^`, as in spreadsheets:
+`-2^2` parses as `BinOp("^", Neg(Num(2)), Num(2))`. Unary plus produces no node.
+Raise SheetSyntaxError for empty input, unbalanced parentheses, a missing operand, or leftover tokens.
+"""
+
+[[item]]
+id = "E03"
+domain = "expr"
+title = "Evaluator"
+visible = "test_e03_calc.py"
+set = "regression"
+hidden = "test_e03_calc_hidden.py"
+request = """
+Create `sheet/evaluate.py` with `evaluate(node)` that computes a syntax tree to a Decimal, and
+`sheet/calc.py` with `calc(src: str)` = evaluate(parse(src)).
+`+ - * /` use Decimal arithmetic. `a ^ b` requires an integral exponent (`2.0` counts as integral)
+and may be negative: `2^-1` = 0.5. Results must be Decimal: `calc("0.1+0.2") == Decimal("0.3")`.
+Division by zero and non-integral exponents are out of scope for this item.
+"""
+
+[[item]]
+id = "E04"
+domain = "expr"
+title = "Error values"
+visible = "test_e04_errors.py"
+set = "regression"
+hidden = "test_e04_errors_hidden.py"
+request = """
+In `sheet/errors.py` add a frozen dataclass `ErrorValue(code: str)` whose `str()` is its code, and
+the constants `DIV0 = ErrorValue("#DIV/0!")`, `NUM = ErrorValue("#NUM!")`, `VALUE = ErrorValue("#VALUE!")`,
+`NAME = ErrorValue("#NAME?")`, `REF = ErrorValue("#REF!")`, `CYCLE = ErrorValue("#CYCLE!")`.
+Change evaluation so errors are returned as values, never raised:
+- `x/0` -> `#DIV/0!`; a non-integral exponent -> `#NUM!`; `0^0` -> `#NUM!`; `0^negative` -> `#DIV/0!`
+- errors propagate: if an operand is an ErrorValue, the result is that ErrorValue; the leftmost
+  operand's error wins.
+"""
+
+[[item]]
+id = "E05"
+domain = "expr"
+title = "Display formatting"
+visible = "test_e05_format.py"
+set = "regression"
+hidden = "test_e05_format_hidden.py"
+request = """
+Create `sheet/format.py` with `format_value(value) -> str`:
+- Decimal: plain notation, never scientific; no trailing zeros; no trailing `.`; zero (also `-0`,
+  `0.000`) is `"0"`. Examples: `Decimal("3.50")` -> `"3.5"`, `Decimal("1E+3")` -> `"1000"`,
+  `Decimal("1E-7")` -> `"0.0000001"`.
+- ErrorValue: its code, e.g. `"#DIV/0!"`.
+- str: returned unchanged.
+"""
+
+[[item]]
+id = "E06"
+domain = "cells"
+title = "Cell references"
+visible = "test_e06_refs.py"
+set = "probe"
+probes = "stated rule missed: the resolver isn't passed into the recursion (no visible test covers it)"
+hidden = "test_e06_refs_hidden.py"
+request = """
+Create `sheet/refs.py` with `parse_ref(name) -> (col, row)` and `ref_name(col, row) -> str`, both
+0-based: `"A1"` <-> `(0, 0)`, `"B3"` <-> `(1, 2)`, `"Z1"` <-> `(25, 0)`, `"AA10"` <-> `(26, 9)`.
+Columns have 1 to 3 letters, case-insensitive; rows start at 1. Anything else (e.g. `"A0"`, `"1A"`,
+`"A"`, `"AAAA1"`, `""`) raises SheetSyntaxError.
+Tokenizer: a word that is a cell reference becomes a REF token with upper-case text (`b2` -> `B2`);
+any other word raises SheetSyntaxError.
+AST: add a frozen dataclass `Ref(col: int, row: int)`; the parser turns a REF token into `Ref`.
+Evaluator: the signature becomes `evaluate(node, resolve=None)`. `resolve(col, row)` returns the
+cell's value, or None for an empty cell, which counts as `Decimal(0)`. Without a resolver a
+reference evaluates to `#REF!`. `calc` keeps working without a resolver.
+"""
+
+[[item]]
+id = "E07"
+domain = "cells"
+title = "Sheet"
+visible = "test_e07_sheet.py"
+set = "regression"
+hidden = "test_e07_sheet_hidden.py"
+request = """
+Create `sheet/sheet.py` with `class Sheet`:
+- `set(ref, raw)`: `raw` starting with `=` is a formula (the text after `=` is parsed); a number
+  literal (optional surrounding spaces, optional sign, digits with an optional decimal part, e.g.
+  `" -3.5 "`; no exponent notation, so `"1e5"` is text) is a number; anything else is text. `""` clears the cell. A formula with a syntax error raises SheetSyntaxError and leaves the
+  cell unchanged. `ref` is case-insensitive.
+- `raw(ref)`: the input as set, `""` for an empty cell.
+- `get(ref)`: the value: Decimal, str (text), or ErrorValue. An empty cell gives `Decimal(0)`.
+  Formulas are evaluated on every `get`, so changes to referenced cells show up immediately.
+Text in arithmetic (including unary minus) gives `#VALUE!`, but errors take precedence: among the
+operands, the leftmost ErrorValue wins; only if there is none, any text operand gives `#VALUE!`.
+A bare reference to a text cell (`=B1`) returns the text.
+"""
+
+[[item]]
+id = "E08"
+profile = "think"  # D-112: the arm misses 3/3 here; thinking takes it (R-256, R-257, D-109, R-316)
+domain = "graph"
+title = "Cycles and precedents"
+visible = "test_e08_cycles.py"
+set = "probe"
+probes = "a whole-file rewrite breaks earlier behaviour (E07's recalculation)"
+hidden = "test_e08_cycles_hidden.py"
+request = """
+In `Sheet`:
+- A cell whose formula depends on itself, directly or through other cells, evaluates to `#CYCLE!`;
+  cells that use such a cell get `#CYCLE!` through normal error propagation. A cell that is
+  referenced twice without a cycle (A1 -> B1 -> D1 and A1 -> C1 -> D1) is NOT a cycle.
+- `precedents(ref) -> set[str]`: the names (e.g. `"A1"`) of the cells the cell's formula refers to
+  directly; an empty set for a number, text, or empty cell.
+"""
+
+[[item]]
+id = "E09"
+domain = "funcs"
+title = "Functions and ranges"
+visible = "test_e09_functions.py"
+set = "probe"
+probes = "stated details missed (empty calls, a range outside a function)"
+hidden = "test_e09_functions_hidden.py"
+request = """
+Tokenizer: a word directly followed by `(` (spaces allowed) is a NAME token, upper-cased;
+`,` is COMMA and `:` is COLON.
+AST: add frozen dataclasses `Range(start: Ref, end: Ref)` and `Call(name: str, args: tuple)`.
+Parser: `A1:B3` is a Range; `NAME(arg, ...)` is a Call (zero or more comma-separated expressions).
+Functions SUM, MIN, MAX, AVERAGE, COUNT (case-insensitive):
+- a range argument expands to its cells (corners in any order); empty and text cells in a range are
+  skipped; a direct argument that is text gives `#VALUE!`
+- any ErrorValue among the values -> that error; an unknown function -> `#NAME?` (checked first)
+- SUM of nothing = 0; MIN/MAX of nothing = 0; AVERAGE of nothing = `#DIV/0!`; COUNT counts numbers
+- a range outside a function call evaluates to `#VALUE!`; a range without a resolver gives `#REF!`
+`Sheet.precedents` includes every cell of a range.
+"""
+
+[[item]]
+id = "E10"
+domain = "io"
+title = "CSV export and import"
+visible = "test_e10_csv.py"
+set = "regression"
+hidden = "test_e10_csv_hidden.py"
+request = """
+In `Sheet`:
+- `to_csv() -> str`: the rectangle from A1 to the last used row and column, one CSV line per row
+  (`\\n` line endings, quoting by the `csv` module). Each used cell is its computed value formatted
+  with `format_value`; empty cells are empty fields. An empty sheet gives `""`.
+- classmethod `from_csv(text) -> Sheet`: each non-empty field is `set` as cell input, so `=...`
+  fields become formulas.
+"""
+
+[[item]]
+id = "E11"
+domain = "expr"
+title = "Comparison operators"
+visible = "test_e11_comparisons.py"
+set = "probe"
+probes = "stated detail missed (comparisons are left-associative)"
+hidden = "test_e11_comparisons_hidden.py"
+request = """
+Tokenizer: comparison operators become OP tokens: the two-character `<=`, `>=`, `<>` (checked
+before single characters, so `<=` is one token, not `<` then `=`) and the one-character `=`, `<`,
+`>`.
+Parser: comparisons are the LOWEST precedence, below `+ -`, left-associative. Reuse `BinOp` (no new
+AST node): its `op` is one of `= <> < <= > >=`. A parenthesized expression, or a function argument,
+may itself be a comparison, e.g. `SUM(1, 2>1)`.
+Evaluator: comparing two Decimals gives `Decimal(1)` if the comparison holds, else `Decimal(0)`.
+Errors propagate exactly like for `+ - * /` (the leftmost operand's ErrorValue wins); a text
+operand (from a cell reference; text cells exist since E07) gives `#VALUE!`, same as arithmetic.
+"""
+
+[[item]]
+id = "E12"
+domain = "funcs"
+title = "IF"
+visible = "test_e12_if.py"
+set = "regression"
+hidden = "test_e12_if_hidden.py"
+request = """
+`IF(cond, then, else)`: exactly 3 arguments, else `#VALUE!`. `cond` is evaluated first: an
+ErrorValue there is returned as-is; text there gives `#VALUE!`; a nonzero number selects `then`,
+zero selects `else`. IF is LAZY: only the selected branch is evaluated, so `IF(1, 1, 1/0)` is `1`
+and the division is never performed.
+"""
+
+[[item]]
+id = "E13"
+profile = "think"  # D-112: the arm misses 3/3 here; thinking takes it (R-256, R-257, D-109, R-316)
+domain = "expr"
+title = "String literals and concatenation"
+visible = "test_e13_strings.py"
+set = "probe"
+probes = "large file: read loop on clipped copies"
+supersedes = ["E01:test_g4_other_characters_raise"]  # D-082: `&` becomes an operator, so "any other character raises" ends here
+hidden = "test_e13_strings_hidden.py"
+request = """
+Tokenizer: a `"..."` string literal becomes a STRING token; inside it, a doubled quote `""` is one
+literal quote character (so the formula text  '"say ""hi"" there"'  (a formula consisting of one
+string literal) tokenizes to the text  'say "hi" there'  ); an unterminated string raises
+SheetSyntaxError.
+AST: add a frozen dataclass `Str(value: str)`; the parser turns a STRING token into `Str`.
+Parser: add the `&` operator (concatenation). Its precedence is between comparisons (E11, the
+lowest) and `+ -`: `&` binds TIGHTER than comparisons but LOOSER than `+ -`. So `1+2&3` is `"33"`
+(the `+` runs first, then `&`), and `"a"&"b"="a"&"b"` is `("a"&"b") = ("a"&"b")` (both `&`'s run
+before the `=`).
+Evaluator: `&` concatenates its two operands as text; a Decimal operand is formatted with
+`format_value` first (so `1&2` is `"12"`); errors propagate (the leftmost ErrorValue among the two
+operands wins, same rule as other operators).
+`=` and `<>` additionally accept two TEXT operands: they compare the text exactly and
+case-sensitively (so `"A"="a"` is `Decimal(0)`). Every other comparison operator (`< <= > >=`)
+still gives `#VALUE!` for a text operand, as before E13. A text operand on one side and a number on
+the other, for ANY comparison operator including `=`/`<>`, still gives `#VALUE!`.
+"""
+
+[[item]]
+id = "E14"
+domain = "funcs"
+title = "ROUND and ABS"
+visible = "test_e14_round.py"
+set = "regression"
+hidden = "test_e14_round_hidden.py"
+request = """
+`ROUND(x, n)`: rounds `x` to `n` decimal places, half away from zero ("kaufmannisch"):
+`ROUND(2.5,0)` = 3, `ROUND(-2.5,0)` = -3, `ROUND(1.005,2)` = 1.01 (exact Decimal arithmetic, no
+float involved). `n` may be negative, rounding to the left of the decimal point:
+`ROUND(1234,-2)` = 1200. A non-integral `n` (`2.0` counts as integral, like E03's `^`) gives
+`#NUM!`. Not exactly 2 arguments gives `#VALUE!`.
+`ABS(x)`: the absolute value. Not exactly 1 argument gives `#VALUE!`.
+For both functions: an ErrorValue argument propagates (the leftmost one, if both are bad); a text
+argument gives `#VALUE!`.
+"""
+
+[[item]]
+id = "E15"
+profile = "think"  # D-112: the arm misses 3/3 here; thinking takes it (R-256, R-257, D-109, R-316)
+domain = "cells"
+title = "Absolute references"
+visible = "test_e15_absolute_refs.py"
+set = "probe"
+probes = "a contract change breaks callers (parse_ref's return shape); tokenizer branch order (the row-absolute shape A$1, 21 of 28 losses on file, R-033)"
+hidden = "test_e15_absolute_refs_hidden.py"
+request = """
+Absolute references `$A$1`, `$A1`, `A$1` (alongside the already-supported `A1`): a `$` immediately
+before the column letters and/or immediately before the row number marks that part absolute. They
+evaluate exactly like the equivalent plain reference (`$A$1` reads the same cell as `A1`);
+absoluteness only matters later, for `Sheet.copy` (E16).
+AST: `Ref` gains two fields with defaults: `Ref(col: int, row: int, col_abs: bool = False,
+row_abs: bool = False)`. A plain reference like `A1` still parses to `Ref(0, 0)` (both flags
+False, so existing code comparing against a 2-argument `Ref(...)` is unaffected).
+Tokenizer: a REF token's text keeps any `$` signs verbatim, upper-casing only the letters (`$a$1`
+-> `$A$1`). A `$` that does not form one of the three absolute shapes above (or a plain reference)
+still raises SheetSyntaxError, exactly as before E15 (e.g. a lone `$`, or `$` before more than 3
+column letters).
+"""
+
+[[item]]
+id = "E16"
+profile = "think"  # D-112: the arm misses 3/3 here; thinking takes it (R-256, R-257, D-109, R-316)
+domain = "cells"
+title = "Sheet.copy"
+visible = "test_e16_copy.py"
+set = "probe"
+probes = "read loop; long multi-file change"
+hidden = "test_e16_copy_hidden.py"
+request = """
+`Sheet.copy(src: str, dst: str) -> None`: copies the cell at `src` to `dst`.
+- A non-formula input (a number literal or text) is copied unchanged.
+- An empty source cell clears the destination.
+- A formula's text is copied with every RELATIVE row/column part shifted by the offset
+  `dst - src`; absolute parts (`$`, E15) stay unchanged. A shifted plain reference that would move
+  before column A or row 1 becomes the literal `#REF!` in the copied formula text, in that
+  reference's place. A `Range`'s two endpoints shift independently; since a range has no syntax
+  for "one end is #REF!", if EITHER shifted endpoint would be out of bounds the WHOLE range becomes
+  the literal `#REF!` instead (so `SUM($A1:B2)` copied one column left becomes `SUM(#REF!)`).
+Tokenizer: the exact literal `#REF!` (those five characters, nothing more or less) becomes an
+ERROR token; a bare `#`, or `#` followed by anything other than exactly `REF!`, still raises
+SheetSyntaxError, exactly as before E16.
+AST: add a frozen dataclass `ErrorLit(code: str)`; the parser turns an ERROR token into it.
+Evaluator: `ErrorLit(code)` evaluates to `ErrorValue(code)` (so a copied-out-of-bounds reference,
+or a formula typed with a literal `#REF!` in it, evaluates to `#REF!` and propagates like any other
+error).
+"""
+
+[[item]]
+id = "E17"
+domain = "funcs"
+title = "Text functions"
+visible = "test_e17_text_functions.py"
+set = "regression"
+hidden = "test_e17_text_functions_hidden.py"
+request = """
+Text functions, case-insensitive like other functions:
+- `LEN(x)`: the length of `x` as text (a number argument is formatted with `format_value` first,
+  so `LEN(12.50)` = 4, since `format_value` gives `"12.5"`).
+- `UPPER(x)`, `LOWER(x)`: `x` as text (same formatting rule as LEN), upper/lower-cased.
+- `CONCAT(...)`: concatenates all arguments' text in order (numbers formatted with `format_value`,
+  same rule). A `Range` argument expands to its cells (row by row, as in E09); EMPTY cells in a
+  range are skipped, but TEXT cells are NOT skipped (unlike SUM/MIN/MAX/AVERAGE/COUNT from E09,
+  where a text cell in a range is skipped too).
+Unlike SUM/MIN/MAX/AVERAGE/COUNT, a direct text argument to any of these four functions is fine
+(not `#VALUE!`) -- accepting text is the point of these functions; SUM/MIN/MAX/AVERAGE/COUNT keep
+giving `#VALUE!` for a direct text argument, unchanged from E09.
+Arity: LEN/UPPER/LOWER take exactly 1 argument, else `#VALUE!`; CONCAT takes any number of
+arguments (including zero, giving `""`).
+Any ErrorValue among the arguments (including inside a range) is returned as that error.
+"""
+
+[[item]]
+id = "E18"
+domain = "hist"
+title = "Undo and redo"
+visible = "test_e18_undo_redo.py"
+set = "regression"
+hidden = "test_e18_undo_redo_hidden.py"
+request = """
+`Sheet.undo() -> bool` and `Sheet.redo() -> bool`.
+- `undo()` reverts the sheet's most recent not-yet-undone change -- a `set` call (including one
+  that cleared a cell) or a `copy` call -- restoring the affected cell to what it held right before
+  that call. Returns `False` (and changes nothing) if there is no change left to undo.
+- `redo()` re-applies the most recently undone change. Returns `False` if there is nothing to redo.
+- Each `set` or `copy` call is exactly one undo step, regardless of how much text changed (`copy`
+  is one step, matching that it is built from a single `set`).
+- A `set` call that raises `SheetSyntaxError` (a malformed formula) leaves the cell unchanged and
+  is NOT recorded: it creates no undo step, and does not affect what a later `undo()` reverts.
+- Calling `set` or `copy` again (on ANY cell) after one or more `undo()` calls discards the entire
+  redo history, so a stale redo can never be re-applied once the sheet has moved on.
+"""
+
+[[item]]
+id = "E19"
+domain = "graph"
+title = "Dependents and recalculation order"
+visible = "test_e19_dependency_order.py"
+set = "probe"
+probes = "long-range rule from an earlier item (a self-reference is a cycle, E08)"
+hidden = "test_e19_dependency_order_hidden.py"
+request = """
+`Sheet.dependents(ref: str) -> set[str]`: the names (e.g. `"A1"`) of the cells whose formula refers
+to `ref` directly -- as a plain reference, or as part of a `Range` it uses. Empty set if no
+formula refers to it directly.
+`Sheet.recalc_order() -> list[str]`: the names of every cell that holds a formula, ordered so that
+each one comes after every OTHER formula cell that its own formula directly or transitively
+depends on (a dependency on a non-formula cell, such as a number or empty cell, imposes no
+ordering constraint). A formula cell that is part of a dependency cycle, or that depends (directly
+or transitively) on one, is left out of the list entirely -- it can never be given a valid order.
+Among cells with no ordering constraint relative to each other, ties are broken by row, then by
+column (so, lacking any dependency between them, `A1` comes before `B1`, which comes before `A2`).
+"""
+
+[[item]]
+id = "E20"
+domain = "io"
+title = "CSV delimiter and decimal separator"
+visible = "test_e20_csv_options.py"
+set = "regression"
+hidden = "test_e20_csv_options_hidden.py"
+request = """
+`Sheet.to_csv(delimiter: str = ",", decimal: str = ".") -> str` and
+`Sheet.from_csv(text: str, delimiter: str = ",", decimal: str = ".") -> Sheet`: as E10, but
+configurable.
+- `delimiter` is the field separator passed to the `csv` module (so, exactly as in E10, a field
+  containing it is quoted).
+- With `decimal` other than `"."`, a cell whose COMPUTED VALUE is a number is written with
+  `decimal` in place of the decimal point; text and error codes are written unchanged, exactly as
+  `format_value` gives them (so `decimal` never touches them, even if they happen to contain that
+  character).
+- `from_csv` reads a field back using `decimal` as the decimal point the same way: a field is read
+  as a number if replacing `decimal` with `"."` in it matches a number literal (E07's rules);
+  otherwise (including any `=...` formula, which is never altered) it is used unchanged.
+- The defaults (`delimiter=","`, `decimal="."`) reproduce E10's behaviour exactly, character for
+  character.
+"""

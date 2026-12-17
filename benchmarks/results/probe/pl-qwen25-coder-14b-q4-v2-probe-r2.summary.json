@@ -1,0 +1,392 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen25-coder-14b",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 8,
+      "invalid_steps": 0,
+      "seconds": 41.9,
+      "hidden_passed": 0,
+      "hidden_total": 9,
+      "regressions": [
+        "tests_hidden.test_e01_tokens_hidden.TestE01TokensHidden.test_positions.test_positions",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_left_associative.test_left_associative",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_power_above_multiplication.test_power_above_multiplication",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_power_right_associative.test_power_right_associative",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_unary.test_unary",
+        "tests_hidden.test_e03_calc_hidden.TestE03CalcHidden.test_basic.test_basic",
+        "tests_hidden.test_e03_calc_hidden.TestE03CalcHidden.test_decimal_precision.test_decimal_precision",
+        "tests_hidden.test_e03_calc_hidden.TestE03CalcHidden.test_division.test_division",
+        "tests_hidden.test_e03_calc_hidden.TestE03CalcHidden.test_power.test_power",
+        "tests_hidden.test_e04_errors_hidden.TestE04ErrorsHidden.test_leftmost_error_wins.test_leftmost_error_wins",
+        "tests_hidden.test_e04_errors_hidden.TestE04ErrorsHidden.test_no_error_cases_still_work.test_no_error_cases_still_work",
+        "tests_hidden.test_e04_errors_hidden.TestE04ErrorsHidden.test_power_errors.test_power_errors",
+        "tests_hidden.test_e04_errors_hidden.TestE04ErrorsHidden.test_propagation.test_propagation",
+        "tests_hidden.test_e05_format_hidden.TestE05FormatHidden.test_with_calc.test_with_calc"
+      ],
+      "step_seconds": [
+        2.11,
+        4.04,
+        2.05,
+        1.04,
+        2.01,
+        1.26,
+        1.27,
+        1.27
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 6,
+      "invalid_steps": 0,
+      "seconds": 46.5,
+      "hidden_passed": 2,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        9.7,
+        1.44,
+        1.02,
+        1.02,
+        1.02,
+        1.03
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 6,
+      "invalid_steps": 0,
+      "seconds": 81.6,
+      "hidden_passed": 0,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        5.32,
+        3.69,
+        1.35,
+        0.91,
+        0.91,
+        0.92
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 11,
+      "invalid_steps": 0,
+      "seconds": 158.8,
+      "hidden_passed": 4,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        2.72,
+        2.65,
+        2.1,
+        4.99,
+        3.45,
+        4.67,
+        3.45,
+        4.53,
+        4.57,
+        4.55,
+        4.54
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 40.7,
+      "hidden_passed": 0,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        5.44,
+        2.51,
+        0.93,
+        0.94,
+        0.94
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 64.6,
+      "hidden_passed": 1,
+      "hidden_total": 10,
+      "regressions": [
+        "tests_hidden.test_e01_tokens_hidden.TestE01TokensHidden.test_token_is_frozen.test_token_is_frozen",
+        "tests_hidden.test_e06_refs_hidden.TestE06RefsHidden.test_tokenizer.test_tokenizer",
+        "tests_hidden.test_e13_strings_hidden.TestE13StringsHidden.test_unterminated_string_raises.test_unterminated_string_raises"
+      ],
+      "step_seconds": [
+        4.46,
+        3.04,
+        4.09,
+        1.6,
+        1.26
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 69.1,
+      "hidden_passed": 4,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        9.07,
+        3.16,
+        1.1,
+        1.1,
+        1.11
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 12,
+      "invalid_steps": 0,
+      "seconds": 63.9,
+      "hidden_passed": 0,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        3.3,
+        2.07,
+        2.6,
+        1.56,
+        1.04,
+        3.84,
+        2.2,
+        1.1,
+        4.92,
+        2.08,
+        1.0,
+        1.02
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    }
+  }
+}

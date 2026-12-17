@@ -1,0 +1,50 @@
+# E13 cut by code (D-203, locarness/slicer.py): the files, the goals, the `visible` names, the first line of each `request`
+# and the fact lines at the end of each `background` are code's. The `request` after its first line and the `background`
+# before the fact lines were written by Qwen3.6-35B-A3B-NVFP4 (D-205, locarness/brief_writer.py), one fresh call per slice, each recorded.
+# The slices' write roots were named by Qwen3.6-35B-A3B-NVFP4 (D-208, locarness/slice_files.py) and judged by code; the kept contracts and path lines follow them.
+# Roots changed: E13b: sheet/ast.py, sheet/calc.py, sheet/parser.py -> sheet/ast.py, sheet/calc.py, sheet/evaluate.py, sheet/parser.py
+# THE ACCEPTANCE TESTS (D-209; R-706's limit for the part no hand wrote): code writes no test from nothing. A `visible` named
+# test_<slice id>_goals.py is not a file of the repository: the runner writes it as the slice's own share of the item's proof
+# file, its goals, and the LAST slice also gets the item's own test. A `visible` naming a file under splits/tests/ is hand-written.
+# The comment above each [[sub]] says which kind its test is. Neither kind says anything about the cut (R-708).
+parent = "E13"
+
+# E13a: its test is the slice's goals, tests/test_e13a_goals.py, written by the runner
+[[sub]]
+id = "E13a"
+title = "String literals and concatenation: sheet/tokens.py"
+visible = "test_e13a_goals.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g1_string_tokens"]
+request = """
+Change only `sheet/tokens.py`.
+Modify sheet/tokens.py to recognize string literals enclosed in double quotes. When a quote is encountered, scan forward, treating any doubled quote as a single literal quote character inside the string. Produce a STRING token with the unescaped content. If the end of the source is reached without a closing quote, raise SheetSyntaxError.
+"""
+background = """
+This slice only changes sheet/tokens.py. The tokenizer must continue to correctly identify numbers, references, names, and operators as it currently does. String parsing must be integrated into the main loop without disrupting existing token matching. The next slice, E13b, will update the parser and AST to handle the new STRING token and implement the & concatenation operator and text comparison rules. The tokenizer's output format must remain compatible with the existing Token dataclass.
+"""
+
+# E13b: its test is the slice's goals, tests/test_e13b_goals.py, written by the runner, and the item's own test beside it (the last slice)
+[[sub]]
+id = "E13b"
+title = "String literals and concatenation: sheet/ast.py, sheet/calc.py, sheet/evaluate.py, sheet/parser.py"
+visible = "test_e13b_goals.py"
+write_roots = ["sheet/ast.py", "sheet/calc.py", "sheet/evaluate.py", "sheet/parser.py"]
+goals = ["test_g2_str_node", "test_g3_concat_precedence", "test_g4_concat_formats_numbers", "test_g5_concat_errors_propagate", "test_g6_text_equality_exact", "test_g7_other_text_comparisons_are_value_errors"]
+request = """
+Change `sheet/ast.py`, `sheet/calc.py`, `sheet/evaluate.py` and `sheet/parser.py`.
+Add a frozen dataclass `Str(value: str)` to `sheet/ast.py` and update the `Node` type alias. In `sheet/parser.py`, insert a `concat` method between `comparison` and `expr` to handle the `&` operator, which binds tighter than `+ -` but looser than comparisons. `concat` should parse an `expr` and loop while `&` is present, building `BinOp("&", left, right)`. Update `primary` in `sheet/parser.py` to return `Str(tok.text)` for `STRING` tokens. In `sheet/evaluate.py`, handle `Str` nodes by returning `node.value`. Modify `_check` to only catch `ErrorValue` operands. In `_arith`, handle `&` by formatting both operands with `format_value` and concatenating them, propagating the leftmost `ErrorValue`. Update `_compare` to compare strings exactly for `=` and `<>`, return `#VALUE!` if any operand is text for `< <= > >=`, and return `#VALUE!` for mixed text/number operands on any comparison operator.
+"""
+background = """
+The tokenizer slice (E13a) will produce `STRING` tokens, so the parser must recognize them. The existing precedence chain lacks `&`, so a new `concat` method is required between `comparison` and `expr` to enforce the correct binding order. The current `_check` function rejects text operands for all operators, which conflicts with `&` and text comparisons; removing its text check and handling text errors inside `_arith` and `_compare` allows proper evaluation. `calc.py` requires no changes but is listed as a potential target. The `Node` type alias must expand to include `Str` so the evaluator can match it.
+
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), sheet/parser.py (3), tests/test_e06_refs.py (3) · returns 2 values; keep it
+- apply_function: defined in sheet/functions.py · used by: sheet/evaluate.py (2)
+Where the goals' checked values are made (code facts):
+- BinOp values are made at sheet/parser.py:63, under no enclosing `if`.
+- BinOp values are made at sheet/parser.py:68, under no enclosing `if`.
+- BinOp values are made at sheet/parser.py:74, under no enclosing `if`.
+- BinOp values are made at sheet/parser.py:80, only under `self.accept('OP', '^')`.
+- Num values are made at sheet/parser.py:93, only under `tok.kind == 'NUMBER'`.
+"""

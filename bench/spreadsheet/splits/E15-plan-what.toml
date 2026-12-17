@@ -1,0 +1,55 @@
+# E15 cut by code (D-203, locarness/slicer.py): the files, the goals, the `visible` names, the first line of each `request`
+# and the fact lines at the end of each `background` are code's. The `request` after its first line and the `background`
+# before the fact lines were written by Qwen3.6-35B-A3B-NVFP4 (D-205, locarness/brief_writer.py), one fresh call per slice, each recorded.
+# THE FIRST FORM'S LIMIT (R-706): code writes no slice acceptance test. Each `visible` below is the hand cut's name for the
+# slice sharing the most goals (else the most files), or the parent's own test when none shares any. `spikes.p0.split
+# --check` runs each slice's visible test red on the start state and green on the reference; it says nothing about the cut (R-708).
+parent = "E15"
+
+[[sub]]
+id = "E15a"
+title = "Absolute references: sheet/tokens.py"
+visible = "test_e15a_tokens.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g4_token_keeps_dollars_other_shapes_still_raise"]
+request = """
+Change only `sheet/tokens.py`.
+Modify sheet/tokens.py so that the tokenizer recognizes cell references containing `$` signs. The word pattern must accept `$` characters, but the reference pattern must strictly match only plain references or the three absolute forms where `$` appears immediately before the column letters and/or immediately before the row number. Any word containing `$` in other positions must still raise SheetSyntaxError. Recognized references must produce tokens with `$` preserved and all letters uppercased.
+"""
+background = """
+The tokenizer currently rejects `$` at the word level, forcing it to fail at the single-character check. Broadening the word pattern to include `$` allows the tokenizer to capture full reference strings like `$A$1`. The reference pattern must then be updated to validate that `$` only appears in the allowed absolute positions, ensuring invalid placements still trigger a syntax error. The existing token creation step already applies an uppercase transformation to the matched text, which naturally preserves `$` while converting letters.
+
+Where the goals' checked values are made (code facts):
+- Token("REF") values are made at sheet/tokens.py:70, only under `m`, `_REF.fullmatch(word)`.
+"""
+
+[[sub]]
+id = "E15b"
+title = "Absolute references: sheet/ast.py, sheet/parser.py, sheet/sheet.py"
+visible = "test_e15_absolute_refs.py"
+write_roots = ["sheet/ast.py", "sheet/parser.py", "sheet/sheet.py"]
+goals = ["test_g1_three_absolute_shapes", "test_g2_evaluates_like_plain", "test_g3_ref_defaults"]
+request = """
+Change `sheet/ast.py`, `sheet/parser.py` and `sheet/sheet.py`.
+- `Ref` in `sheet/ast.py` gains `col_abs: bool = False` and `row_abs: bool = False`.
+- In `sheet/parser.py`, update the `REF` handling at lines 107 and 110 to extract `col_abs` and `row_abs` from `tok.text`. A `$` immediately before the column letters sets `col_abs`; a `$` immediately before the row number sets `row_abs`.
+- Pass the extracted flags to the `Ref` constructor along with `col` and `row`. Obtain `col` and `row` from `tok.text` without letting `$` signs break the existing parsing logic.
+- A plain reference like `A1` must still parse to `Ref(0, 0)` with both flags `False`.
+- Evaluation must continue to use only `col` and `row` to resolve cells, ignoring the absolute flags.
+"""
+background = """
+- `Ref` currently holds only `col` and `row`. Adding the new fields with defaults preserves existing code that constructs or compares `Ref` instances with two arguments.
+- `parse_ref` in `sheet/refs.py` is kept as is and returns exactly two values. It fails on strings containing `$` because its regex expects plain references. The parser must therefore isolate the column and row parts before extracting their numeric/alphabetic values.
+- `sheet/sheet.py` relies on `parse_ref` and `ref_name` for cell lookups, which remain unchanged.
+- `evaluate` in `sheet/evaluate.py` accesses `Ref.col` and `Ref.row` to resolve values; adding the new fields does not alter this behavior.
+- The tokenizer in `sheet/tokens.py` (E15a) already preserves `$` signs in `tok.text` and uppercases letters, providing the exact strings needed to detect absoluteness.
+
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), sheet/parser.py (3), tests/test_e06_refs.py (3) · returns 2 values; keep it
+- ref_name: defined in sheet/refs.py · used by: sheet/sheet.py (4), tests/test_e06_refs.py (2)
+- evaluate: defined in sheet/evaluate.py · used by: sheet/evaluate.py (9), sheet/calc.py (2), sheet/sheet.py (2)
+- format_value: defined in sheet/format.py · used by: tests/test_e05_format.py (4), sheet/evaluate.py (3), sheet/sheet.py (2)
+Where the goals' checked values are made (code facts):
+- Ref values are made at sheet/parser.py:107, only under `tok.kind == 'REF'`.
+- Ref values are made at sheet/parser.py:110, only under `tok.kind == 'REF'`, `self.accept('COLON')`.
+"""

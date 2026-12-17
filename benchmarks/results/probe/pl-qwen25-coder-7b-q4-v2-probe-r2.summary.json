@@ -1,0 +1,411 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen25-coder-7b",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "budget",
+      "steps": 7,
+      "invalid_steps": 0,
+      "seconds": 78.0,
+      "hidden_passed": 0,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        1.12,
+        2.04,
+        0.54,
+        0.82,
+        0.81,
+        0.79,
+        0.82
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 18,
+      "invalid_steps": 0,
+      "seconds": 60.9,
+      "hidden_passed": 2,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        1.32,
+        1.27,
+        1.28,
+        1.1,
+        1.09,
+        0.87,
+        0.88,
+        1.1,
+        1.21,
+        1.18,
+        0.87,
+        1.22,
+        0.89,
+        0.9,
+        1.3,
+        1.44,
+        1.47,
+        1.5
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "to_plan",
+      "steps": 6,
+      "invalid_steps": 2,
+      "seconds": 304.9,
+      "hidden_passed": 0,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        3.24,
+        3.62,
+        3.78,
+        4.01,
+        59.16,
+        58.69
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 32,
+      "invalid_steps": 0,
+      "seconds": 50.4,
+      "hidden_passed": 0,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        1.3,
+        0.53,
+        0.59,
+        0.63,
+        0.63,
+        0.6,
+        0.51,
+        0.52,
+        0.6,
+        0.63,
+        0.64,
+        0.65,
+        0.65,
+        0.66,
+        0.64,
+        0.61,
+        0.62,
+        0.65,
+        0.65,
+        0.63,
+        0.65,
+        0.65,
+        0.66,
+        0.66,
+        0.66,
+        0.66,
+        0.67,
+        0.67,
+        0.66,
+        0.63,
+        0.66,
+        0.66
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 14,
+      "invalid_steps": 0,
+      "seconds": 72.4,
+      "hidden_passed": 0,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        0.85,
+        1.42,
+        6.97,
+        7.55,
+        0.78,
+        0.4,
+        0.95,
+        1.58,
+        1.8,
+        2.1,
+        1.7,
+        1.49,
+        2.34,
+        1.14
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 8,
+      "invalid_steps": 0,
+      "seconds": 34.0,
+      "hidden_passed": 3,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        0.88,
+        0.74,
+        0.78,
+        0.78,
+        0.79,
+        0.74,
+        0.73,
+        0.76
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 1,
+      "seconds": 66.3,
+      "hidden_passed": 0,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        38.78,
+        0.44,
+        0.49,
+        0.49,
+        0.49
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-qwen25-coder-7b-q4-v2-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 6,
+      "invalid_steps": 0,
+      "seconds": 73.9,
+      "hidden_passed": 0,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        13.34,
+        16.53,
+        0.56,
+        0.57,
+        0.56,
+        0.56
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "uses": [
+    "rust_project::features::issues::issue_table::{IssueTable, IssueRow}"
+  ],
+  "values": [],
+  "goals": [
+    {
+      "id": "g1",
+      "given": "a table with issues carrying distinct facet values and occurrence counts",
+      "steps": [
+        "let mut table = IssueTable::new()",
+        "table.add(IssueRow { id: \"i-1\".into(), title: \"t1\".into(), severity: rust_project::domain::issue::Severity::High, status: rust_project::domain::issue::Status::Open, facet: \"env\".into(), occurrence_count: 3 })",
+        "table.add(IssueRow { id: \"i-2\".into(), title: \"t2\".into(), severity: rust_project::domain::issue::Severity::Low, status: rust_project::domain::issue::Status::Open, facet: \"env\".into(), occurrence_count: 5 })",
+        "table.add(IssueRow { id: \"i-3\".into(), title: \"t3\".into(), severity: rust_project::domain::issue::Severity::Medium, status: rust_project::domain::issue::Status::Closed, facet: \"db\".into(), occurrence_count: 2 })",
+        "table.add(IssueRow { id: \"i-4\".into(), title: \"t4\".into(), severity: rust_project::domain::issue::Severity::Low, status: rust_project::domain::issue::Status::Open, facet: \"db\".into(), occurrence_count: 7 })",
+        "table.add(IssueRow { id: \"i-5\".into(), title: \"t5\".into(), severity: rust_project::domain::issue::Severity::High, status: rust_project::domain::issue::Status::Open, facet: \"net\".into(), occurrence_count: 1 })"
+      ],
+      "call": "table.facet_counts(\"facet\")",
+      "expect": [
+        {
+          "actual": "result[0]",
+          "equals": "(\"db\".to_string(), 9usize)",
+          "holds": "",
+          "say": "the highest total count comes first",
+          "msg": ""
+        },
+        {
+          "actual": "result[1]",
+          "equals": "(\"env\".to_string(), 8usize)",
+          "holds": "",
+          "say": "the second highest total count follows",
+          "msg": ""
+        },
+        {
+          "actual": "result[2]",
+          "equals": "(\"net\".to_string(), 1usize)",
+          "holds": "",
+          "say": "the lowest total count is last",
+          "msg": ""
+        }
+      ]
+    },
+    {
+      "id": "g2",
+      "given": "a table with issues where facet values are tied in occurrence sum",
+      "steps": [
+        "let mut table = IssueTable::new()",
+        "table.add(IssueRow { id: \"i-1\".into(), title: \"t1\".into(), severity: rust_project::domain::issue::Severity::High, status: rust_project::domain::issue::Status::Open, facet: \"zeta\".into(), occurrence_count: 4 })",
+        "table.add(IssueRow { id: \"i-2\".into(), title: \"t2\".into(), severity: rust_project::domain::issue::Severity::Low, status: rust_project::domain::issue::Status::Open, facet: \"alpha\".into(), occurrence_count: 4 })",
+        "table.add(IssueRow { id: \"i-3\".into(), title: \"t3\".into(), severity: rust_project::domain::issue::Severity::Medium, status: rust_project::domain::issue::Status::Closed, facet: \"beta\".into(), occurrence_count: 4 })"
+      ],
+      "call": "table.facet_counts(\"facet\")",
+      "expect": [
+        {
+          "actual": "result[0]",
+          "equals": "(\"alpha\".to_string(), 4usize)",
+          "holds": "",
+          "say": "ties are broken by value ascending, so alpha is first",
+          "msg": ""
+        },
+        {
+          "actual": "result[1]",
+          "equals": "(\"beta\".to_string(), 4usize)",
+          "holds": "",
+          "say": "beta follows alpha in ascending order",
+          "msg": ""
+        },
+        {
+          "actual": "result[2]",
+          "equals": "(\"zeta\".to_string(), 4usize)",
+          "holds": "",
+          "say": "zeta is last among the tied values",
+          "msg": ""
+        }
+      ]
+    },
+    {
+      "id": "g3",
+      "given": "a table containing issues with empty facet strings",
+      "steps": [
+        "let mut table = IssueTable::new()",
+        "table.add(IssueRow { id: \"i-1\".into(), title: \"t1\".into(), severity: rust_project::domain::issue::Severity::High, status: rust_project::domain::issue::Status::Open, facet: \"\".into(), occurrence_count: 5 })",
+        "table.add(IssueRow { id: \"i-2\".into(), title: \"t2\".into(), severity: rust_project::domain::issue::Severity::Low, status: rust_project::domain::issue::Status::Open, facet: \"valid\".into(), occurrence_count: 3 })"
+      ],
+      "call": "table.facet_counts(\"facet\")",
+      "expect": [
+        {
+          "actual": "result.len()",
+          "equals": "1usize",
+          "holds": "",
+          "say": "only non-empty facet values are counted",
+          "msg": ""
+        },
+        {
+          "actual": "result[0]",
+          "equals": "(\"valid\".to_string(), 3usize)",
+          "holds": "",
+          "say": "the single valid entry is returned with its count",
+          "msg": ""
+        }
+      ]
+    }
+  ]
+}

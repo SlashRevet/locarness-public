@@ -1,0 +1,483 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen4-35b-a3b",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 8,
+      "invalid_steps": 0,
+      "seconds": 16.3,
+      "hidden_passed": 9,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        1.88,
+        1.37,
+        2.42,
+        1.12,
+        1.1,
+        2.49,
+        0.97,
+        1.23
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 25,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 7
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": []
+        }
+      }
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 3,
+      "invalid_steps": 0,
+      "seconds": 11.3,
+      "hidden_passed": 6,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        3.34,
+        0.8,
+        1.02
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 38,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": []
+        }
+      }
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 7,
+      "invalid_steps": 0,
+      "seconds": 21.8,
+      "hidden_passed": 11,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        0.95,
+        2.2,
+        2.58,
+        3.9,
+        6.02,
+        1.1,
+        1.45
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 8,
+          "proven": 8,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 42,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "average_of_empty_range_returns_div_zero",
+            "unknown_function_checked_before_error_values",
+            "sum_range_with_empty_and_text_cells_skips_them"
+          ]
+        }
+      }
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 9,
+      "invalid_steps": 0,
+      "seconds": 17.4,
+      "hidden_passed": 8,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        1.11,
+        1.73,
+        1.81,
+        2.01,
+        1.26,
+        1.57,
+        1.14,
+        1.18,
+        1.52
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 55,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "two_char_operator_not_split_into_two_tokens",
+            "comparison_is_lower_precedence_than_additive",
+            "comparison_with_text_operand_returns_value_error"
+          ]
+        }
+      }
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 18,
+      "invalid_steps": 0,
+      "seconds": 37.7,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        1.14,
+        1.07,
+        2.03,
+        1.32,
+        1.19,
+        1.18,
+        3.36,
+        1.2,
+        1.55,
+        1.39,
+        1.55,
+        1.88,
+        1.31,
+        5.53,
+        1.41,
+        2.26,
+        1.34,
+        1.66
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 3
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 64,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "empty_string_literal",
+            "concat_precedence_over_comparison",
+            "unterminated_string_raises"
+          ]
+        }
+      }
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 16,
+      "invalid_steps": 0,
+      "seconds": 37.6,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        1.31,
+        1.4,
+        1.37,
+        1.32,
+        5.43,
+        2.79,
+        1.34,
+        1.77,
+        2.79,
+        1.59,
+        1.42,
+        1.89,
+        1.66,
+        1.81,
+        1.65,
+        2.05
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 77,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "parse_ref_full_mixed_abs_shapes",
+            "parse_ref_full_rejects_malformed_dollar",
+            "parse_ref_full_lowercase_dollar_round_trips"
+          ]
+        }
+      }
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 13,
+      "invalid_steps": 0,
+      "seconds": 30.4,
+      "hidden_passed": 6,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        1.34,
+        1.73,
+        1.35,
+        1.31,
+        1.35,
+        3.91,
+        1.53,
+        1.99,
+        1.61,
+        1.63,
+        1.66,
+        4.67,
+        1.97
+      ],
+      "guards": {
+        "circles": 1,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 3
+      },
+      "hooks": {
+        "prove": {
+          "goals": 10,
+          "proven": 10,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 81,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "copy_formula_ref_out_of_bounds_becomes_error",
+            "range_one_endpoint_out_of_bounds_whole_range_becomes_error",
+            "absolute_ref_unchanged_after_copy"
+          ]
+        }
+      }
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-seppia-qwen4-v2edge-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 13.4,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        1.45,
+        4.22,
+        1.51,
+        1.2,
+        1.66
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 104,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 4
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "recalc_order_cycle_exclusion",
+            "recalc_order_transitive_cycle_exclusion",
+            "dependents_range_reference"
+          ]
+        }
+      }
+    }
+  }
+}

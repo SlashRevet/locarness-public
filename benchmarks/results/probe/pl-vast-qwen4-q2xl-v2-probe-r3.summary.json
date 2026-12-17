@@ -1,0 +1,488 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen4-35b-a3b-q2xl",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 7,
+      "invalid_steps": 0,
+      "seconds": 35.7,
+      "hidden_passed": 9,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        5.18,
+        2.2,
+        5.9,
+        2.18,
+        3.9,
+        6.62,
+        3.23
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 25,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 7
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "passed",
+          "cases": [
+            "test_determinism_parse_ref",
+            "test_determinism_ref_name"
+          ]
+        }
+      }
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 3,
+      "invalid_steps": 0,
+      "seconds": 16.8,
+      "hidden_passed": 6,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        8.65,
+        1.76,
+        1.58
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 38,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "passed",
+          "cases": [
+            "test_determinism_precedents",
+            "test_determinism_get_cycle"
+          ]
+        }
+      }
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 6,
+      "invalid_steps": 0,
+      "seconds": 94.7,
+      "hidden_passed": 11,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        3.57,
+        3.22,
+        2.86,
+        11.57,
+        3.33,
+        0.9
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 1,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 8,
+          "proven": 8,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 42,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": true,
+        "edge_audit": {
+          "status": "failed",
+          "cases": [
+            "test_sum_of_empty_range_equals_zero",
+            "test_tokenize_repeated_same_result"
+          ]
+        },
+        "promotion": {
+          "ok": true,
+          "failure_id": "F-001",
+          "decision_id": "D-001",
+          "anchor": "[regressions.1]",
+          "regression_test": ".locarness/edge_regressions/test_f_001.py"
+        }
+      }
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 7,
+      "invalid_steps": 0,
+      "seconds": 29.4,
+      "hidden_passed": 8,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        4.1,
+        2.16,
+        2.66,
+        4.12,
+        6.06,
+        2.38,
+        1.91
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 55,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "passed",
+          "cases": [
+            "test_comparison_determinism"
+          ]
+        }
+      }
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 16,
+      "invalid_steps": 0,
+      "seconds": 68.7,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        2.94,
+        2.7,
+        4.23,
+        2.56,
+        8.79,
+        3.01,
+        5.56,
+        3.82,
+        13.84,
+        2.68,
+        1.23,
+        1.99,
+        3.13,
+        1.27,
+        0.95,
+        1.91
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 64,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "test_concat_self_op",
+            "test_concat_determinism"
+          ]
+        }
+      }
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 13,
+      "invalid_steps": 0,
+      "seconds": 59.8,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        3.58,
+        3.13,
+        4.94,
+        5.45,
+        2.51,
+        1.72,
+        7.59,
+        5.05,
+        3.25,
+        2.94,
+        3.37,
+        2.93,
+        2.22
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 77,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "skipped",
+          "cases": [
+            "test_parse_absolute_ref_deterministic"
+          ]
+        }
+      }
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 18,
+      "invalid_steps": 0,
+      "seconds": 75.5,
+      "hidden_passed": 9,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        3.25,
+        3.14,
+        4.63,
+        3.19,
+        5.02,
+        3.35,
+        3.41,
+        6.26,
+        3.23,
+        2.44,
+        9.32,
+        3.32,
+        3.07,
+        2.46,
+        2.93,
+        2.53,
+        0.91,
+        2.09
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 10,
+          "proven": 10,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 81,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "passed",
+          "cases": [
+            "test_copy_formula_to_itself_is_noop"
+          ]
+        }
+      }
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-vast-qwen4-q2xl-v2-probe-r3",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 8,
+      "invalid_steps": 0,
+      "seconds": 50.9,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        12.29,
+        2.88,
+        14.0,
+        2.91,
+        1.3,
+        5.61,
+        2.29,
+        1.82
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 104,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 4
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1,
+      "repair": {
+        "edge_audit": {
+          "status": "passed",
+          "cases": [
+            "test_dependents_deterministic",
+            "test_recalc_order_deterministic"
+          ]
+        }
+      }
+    }
+  }
+}

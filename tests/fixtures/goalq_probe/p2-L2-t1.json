@@ -1,0 +1,83 @@
+{
+  "uses": [
+    "rust_project::features::issues::issue_table::{IssueTable, TableColumn}",
+    "rust_project::domain::issue::{Issue, Severity}"
+  ],
+  "values": [],
+  "goals": [
+    {
+      "id": "g1",
+      "given": "a table with issues carrying distinct facet values and occurrence counts",
+      "steps": [
+        "let mut table = IssueTable::new(vec![])",
+        "table.issues.push(Issue {\n  id: \"i1\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"src-a\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 3,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})",
+        "table.issues.push(Issue {\n  id: \"i2\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"src-a\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 5,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})",
+        "table.issues.push(Issue {\n  id: \"i3\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"src-b\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 2,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})"
+      ],
+      "call": "table.facet_counts(\"source\")",
+      "expect": [
+        {
+          "actual": "result[0].clone()",
+          "equals": "(\"src-a\".to_string(), 8)",
+          "say": "the value with the highest summed occurrence count comes first",
+          "msg": "expected src-a with total 8 to be first"
+        },
+        {
+          "actual": "result[1].clone()",
+          "equals": "(\"src-b\".to_string(), 2)",
+          "say": "the value with the lower summed occurrence count comes second",
+          "msg": "expected src-b with total 2 to be second"
+        }
+      ]
+    },
+    {
+      "id": "g2",
+      "given": "a table where two facet values have equal summed occurrence counts",
+      "steps": [
+        "let mut table = IssueTable::new(vec![])",
+        "table.issues.push(Issue {\n  id: \"i1\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"zeta\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 4,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})",
+        "table.issues.push(Issue {\n  id: \"i2\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"alpha\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 4,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})"
+      ],
+      "call": "table.facet_counts(\"source\")",
+      "expect": [
+        {
+          "actual": "result[0].clone()",
+          "equals": "(\"alpha\".to_string(), 4)",
+          "say": "on a tie the lexicographically smaller value comes first",
+          "msg": "expected alpha to precede zeta on equal counts"
+        },
+        {
+          "actual": "result[1].clone()",
+          "equals": "(\"zeta\".to_string(), 4)",
+          "say": "the lexicographically larger value comes second",
+          "msg": "expected zeta to follow alpha on equal counts"
+        }
+      ]
+    },
+    {
+      "id": "g3",
+      "given": "a table with issues whose facet field is None or empty",
+      "steps": [
+        "let mut table = IssueTable::new(vec![])",
+        "table.issues.push(Issue {\n  id: \"i1\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"real\".into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 1,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})",
+        "table.issues.push(Issue {\n  id: \"i2\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: Some(\"\").into()),\n  category: None,\n  message: String::new(),\n  occurrence_count: 10,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})",
+        "table.issues.push(Issue {\n  id: \"i3\".into(),\n  severity: Severity::Info,\n  timestamp: None,\n  source: None,\n  category: None,\n  message: String::new(),\n  occurrence_count: 20,\n  first_seen_line: 0,\n  last_seen_line: 0,\n  seen_lines: vec![]\n})"
+      ],
+      "call": "table.facet_counts(\"source\")",
+      "expect": [
+        {
+          "actual": "result.len()",
+          "equals": "1",
+          "say": "only the non-empty value is counted",
+          "msg": "expected exactly one entry for non-empty source values"
+        },
+        {
+          "actual": "result[0].clone()",
+          "equals": "(\"real\".to_string(), 1)",
+          "say": "the sole distinct non-empty value appears with its own count",
+          "msg": "expected real with count 1"
+        }
+      ]
+    }
+  ]
+}

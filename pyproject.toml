@@ -1,0 +1,32 @@
+[project]
+name = "locarness"
+version = "0.0.1"
+description = "Local stateless coding harness: one continuous chat, a database backbone, a context feeder"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.142.2",
+    "httpx>=0.27",
+    "mcp>=2.3.0",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[project.scripts]
+lc = "locarness.cli:main"
+locarness-mcp = "locarness.mcp_server:main"
+locarness-slice-mcp = "locarness.mcp_slice:main"
+locarness-ui = "locarness.web.app:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["locarness"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

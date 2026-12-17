@@ -1,0 +1,415 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen4-q2",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "escalation": "think_second",
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 9,
+      "invalid_steps": 0,
+      "seconds": 137.4,
+      "hidden_passed": 9,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        20.59,
+        9.65,
+        7.72,
+        21.15,
+        34.02,
+        7.69,
+        21.25,
+        6.51,
+        5.52
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 25,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 7
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 4,
+      "invalid_steps": 0,
+      "seconds": 48.4,
+      "hidden_passed": 6,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        6.6,
+        29.89,
+        6.4,
+        3.85
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 38,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 11,
+      "invalid_steps": 0,
+      "seconds": 207.1,
+      "hidden_passed": 11,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        7.89,
+        31.33,
+        23.04,
+        41.28,
+        60.27,
+        9.01,
+        6.18,
+        3.54,
+        5.23,
+        9.56,
+        6.55
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 8,
+          "proven": 8,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 42,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 6,
+      "invalid_steps": 0,
+      "seconds": 88.5,
+      "hidden_passed": 8,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        15.23,
+        16.79,
+        24.09,
+        15.7,
+        8.45,
+        5.8
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 55,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 14,
+      "invalid_steps": 0,
+      "seconds": 179.3,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        12.31,
+        8.65,
+        4.21,
+        22.66,
+        13.03,
+        11.05,
+        16.83,
+        14.91,
+        23.64,
+        10.43,
+        5.61,
+        14.47,
+        12.46,
+        4.86
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 64,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 20,
+      "invalid_steps": 0,
+      "seconds": 299.2,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        13.3,
+        19.11,
+        8.86,
+        12.25,
+        13.54,
+        11.3,
+        10.95,
+        15.48,
+        11.33,
+        39.34,
+        10.83,
+        6.16,
+        16.67,
+        13.59,
+        15.1,
+        13.31,
+        3.7,
+        27.1,
+        17.57,
+        14.47
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 77,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 3
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 13,
+      "invalid_steps": 0,
+      "seconds": 199.3,
+      "hidden_passed": 8,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        10.87,
+        13.64,
+        13.4,
+        16.16,
+        12.9,
+        19.02,
+        12.82,
+        13.48,
+        17.26,
+        11.72,
+        38.65,
+        10.62,
+        4.1
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 3
+      },
+      "hooks": {
+        "prove": {
+          "goals": 10,
+          "proven": 10,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 81,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-qwen4-q2-16k-probe-r1",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 124.8,
+      "hidden_passed": 10,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        41.78,
+        65.66,
+        7.82,
+        2.66,
+        4.62
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": 6,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 104,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 4
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    }
+  }
+}

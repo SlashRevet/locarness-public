@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Locarness</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- D-130: the shell (sidebar with the runs, the run as a thread, the chat bar with the Plan | Execute switch)
+       over D-071's inspector. Static page, vanilla JavaScript modules, no build, no CDN (FE-4). Dark only (D-071, R-324). -->
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-head">
+        <button class="icon-btn" id="side-toggle" title="Collapse or expand the sidebar" aria-label="Toggle sidebar">☰</button>
+        <a class="brand" href="#/">Locarness</a>
+      </div>
+      <div class="side-body">
+        <label class="side-label">Project <select id="project"></select></label>
+        <section class="side-section">
+          <div class="side-title">Runs</div>
+          <ul class="runs" id="runs"></ul>
+        </section>
+      </div>
+    </aside>
+    <div class="main">
+      <header class="topbar"><nav id="crumbs"></nav><span class="muted mono" id="model"></span></header>
+      <main id="view"><p class="muted">Loading…</p></main>
+      <footer class="bar" id="bar"></footer>
+    </div>
+  </div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

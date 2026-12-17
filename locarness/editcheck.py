@@ -1,0 +1,206 @@
+"""D-098 (R-081, R-089, R-090): what an edit would leave in a Python file, found by code before or right after it lands.
+
+Two findings only, the ones the offline study found harmful (EXPERIMENTS.md, R-081): a file that no longer parses
+(refused before it is written, R-090: no broken state the model can misread, E13's `'"":` read as correct five times),
+and a method the edit took out of its class while the class still calls it (E16 `pl-history-r1`, `-r2`). Not reported,
+by the same study: a name used before it is defined (work in progress) and a method removed and no longer called (a
+rewrite). Each finding carries a code for counting (R-083: the store and the summary, never the prompt). The method
+finding is a hint (R-095, R-096): a class that can get members from outside its own body is not checked.
+"""
+from __future__ import annotations
+
+import ast
+import posixpath
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+
+from .run_types import EDITS
+
+SYNTAX = "EDIT-SYNTAX"
+MISSING_METHOD = "EDIT-MISSING-METHOD"
+LANDED = ("replaced in ", "wrote ", "appended ")  # the result lines of an edit that was applied
+
+
+@dataclass(frozen=True)
+class Finding:
+    code: str  # counted per step, never shown to the model (R-083)
+    text: str  # what the model reads
+
+
+def syntax_error(source: str, path: str) -> Finding | None:
+    """The parse error of `source` with its line, column and the line's text, or None when it parses."""
+    try:
+        ast.parse(source)
+        return None
+    except SyntaxError as e:
+        lines = source.splitlines()
+        text = lines[e.lineno - 1].strip() if e.lineno and 0 < e.lineno <= len(lines) else ""
+        return Finding(SYNTAX, f"{path} would not parse: {e.msg} at line {e.lineno}, column {e.offset}: {text}")
+
+
+def refusal(before: str | None, after: str, path: str) -> Finding | None:
+    """R-090: an edit that would leave a parsing Python file unparseable is not applied. A file that already failed to
+    parse takes any edit, since the model may be repairing it."""
+    if not path.endswith(".py") or (before is not None and syntax_error(before, path)):
+        return None
+    return syntax_error(after, path)
+
+
+def apply_edit(name: str, args: dict, before: str | None) -> tuple[str | None, str]:
+    """The text an edit (`replace`, `append_file`, `write_file`) leaves, with its result line; `None` and the error line
+    when it cannot land. One source for the loop and the offline replay (R-109)."""
+    path = args["path"]
+    if name == "replace":
+        if before is None:
+            return None, f"no such file: {path}"
+        count = before.count(args["old"])
+        if count != 1:
+            return None, f"`old` occurs {count} times in {path}; it must occur exactly once"
+        return before.replace(args["old"], args["new"]), f"replaced in {path}"
+    if name == "append_file":
+        return (before or "") + args["content"], f"appended {len(args['content'].splitlines())} lines to {path}"
+    return args["content"], f"wrote {path} ({len(args['content'].splitlines())} lines)"
+
+
+def missing_methods(before: str | None, after: str, path: str) -> list[Finding]:
+    """Methods the edit took out of a top-level class while the class still calls them through `self`.
+
+    A hint, not a verdict (R-096): only a class whose members this file alone defines is checked, and a method an in-file
+    base still has is not missing (R-095)."""
+    if before is None or not path.endswith(".py"):
+        return []
+    try:
+        old, new = ast.parse(before), ast.parse(after)
+    except SyntaxError:
+        return []
+    had = {c.name: _methods(c) for c in old.body if isinstance(c, ast.ClassDef)}
+    classes = {c.name: c for c in new.body if isinstance(c, ast.ClassDef)}
+    patched = _patched(new)
+    out = []
+    for cls in (c for c in classes.values() if c.name in had and not _opaque(c, classes, patched)):
+        gone = had[cls.name] - _members(cls) - _inherited(cls, classes)
+        for caller, name, line in _self_calls(cls):
+            if name in gone:
+                out.append(Finding(MISSING_METHOD, f"{cls.name} seems to no longer have {name}; {caller} (line {line}) "
+                                                   f"still calls self.{name}; {_where(new, name)}"))
+                gone.discard(name)
+    return out
+
+
+def _opaque(cls: ast.ClassDef, classes: dict[str, ast.ClassDef], patched: set[str], seen: frozenset = frozenset()) -> bool:
+    """R-095, R-096: the class (or an in-file base) can get members from outside this file's class bodies."""
+    if cls.name in seen:
+        return True  # a base cycle is not something to judge
+    bases = [b.id if isinstance(b, ast.Name) else None for b in cls.bases]
+    return (any(b is None or (b not in classes and b != "object") for b in bases)  # a base outside the file
+            or bool(cls.decorator_list)  # a class decorator
+            or bool(cls.keywords)  # metaclass= and other class keywords
+            or bool(_methods(cls) & {"__getattr__", "__getattribute__"})  # attributes made on demand
+            or cls.name in patched  # setattr / assignment on the class at module level
+            or any(_opaque(classes[b], classes, patched, seen | {cls.name}) for b in bases if b in classes))
+
+
+def _inherited(cls: ast.ClassDef, classes: dict[str, ast.ClassDef], seen: frozenset = frozenset()) -> set[str]:
+    """The members of the class's in-file bases, transitively (R-095: a method moved up into a base is not missing)."""
+    names: set[str] = set()
+    for b in (b.id for b in cls.bases if isinstance(b, ast.Name) and b.id in classes and b.id not in seen):
+        names |= _members(classes[b]) | _inherited(classes[b], classes, seen | {cls.name})
+    return names
+
+
+def _patched(tree: ast.Module) -> set[str]:
+    """Names of classes the module's top-level statements give attributes: `setattr(X, ...)` or `X.attr = ...`."""
+    out: set[str] = set()
+    for top in (s for s in tree.body if not isinstance(s, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))):
+        for x in ast.walk(top):
+            if (isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == "setattr" and x.args
+                    and isinstance(x.args[0], ast.Name)):
+                out.add(x.args[0].id)
+            elif isinstance(x, ast.Attribute) and isinstance(x.ctx, ast.Store) and isinstance(x.value, ast.Name):
+                out.add(x.value.id)
+    return out
+
+
+@dataclass
+class Replay:
+    """What D-098's checks say now about a recorded run's edits (R-106): every finding with its step and path."""
+    edits: int = 0  # recorded edits of .py files that landed, replayed
+    unreproduced: list[int] = field(default_factory=list)  # steps recorded as landed that no longer apply here
+    findings: list[tuple[int, str, Finding]] = field(default_factory=list)
+
+
+class FileStates:
+    """A recorded run's files as its landed edits left them, step by step (R-106, R-115): the start state is read lazily."""
+
+    def __init__(self, read_start: Callable[[str], str | None]):
+        self._read, self._files = read_start, {}
+
+    def get(self, path: str) -> str | None:
+        path = posixpath.normpath(path)
+        return self._files[path] if path in self._files else self._read(path)
+
+    def landed(self, step: dict) -> tuple[str, str | None, str | None] | None:
+        """Apply a recorded edit that landed and return (path, before, after); `after` is None when it no longer applies.
+        None for any other step (an action that is no edit, or an edit answered with an error or "nothing changed")."""
+        if step["action"] not in EDITS or not str(step.get("result", "")).startswith(LANDED):
+            return None
+        path = posixpath.normpath(step["args"]["path"])
+        before = self.get(path)
+        after, _ = apply_edit(step["action"], step["args"], before)
+        if after is not None:
+            self._files[path] = after
+        return path, before, after
+
+
+def replay_edits(read_start: Callable[[str], str | None], steps: Iterable[dict]) -> Replay:
+    """Apply a run's recorded edits that landed, in order, to its start state (`read_start(path)`, None for a missing
+    file) and check each `.py` state. A recorded edit that the refusal would stop now still landed then, so the replay
+    keeps it: the states are the run's own."""
+    states, out = FileStates(read_start), Replay()
+    for step in steps:
+        if (edit := states.landed(step)) is None:
+            continue
+        path, before, after = edit
+        if after is None:
+            out.unreproduced.append(step["n"])
+            continue
+        if path.endswith(".py"):
+            out.edits += 1
+            if bad := refusal(before, after, path):
+                out.findings.append((step["n"], path, bad))
+            out.findings.extend((step["n"], path, f) for f in missing_methods(before, after, path))
+    return out
+
+
+def _methods(cls: ast.ClassDef) -> set[str]:
+    return {m.name for m in cls.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+
+def _members(cls: ast.ClassDef) -> set[str]:
+    """Methods, class attributes and attributes assigned through `self` anywhere in the class."""
+    names = _methods(cls) | {t.id for m in cls.body if isinstance(m, (ast.Assign, ast.AnnAssign))
+                            for t in ast.walk(m) if isinstance(t, ast.Name) and isinstance(t.ctx, ast.Store)}
+    return names | {x.attr for x in ast.walk(cls) if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name)
+                    and x.value.id == "self" and isinstance(x.ctx, (ast.Store, ast.Del))}
+
+
+def _self_calls(cls: ast.ClassDef) -> list[tuple[str, str, int]]:
+    """(method, attribute, line) for every `self.<attribute>` read inside the class's methods, in order."""
+    return [(m.name, x.attr, x.lineno) for m in cls.body if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef))
+            for x in ast.walk(m) if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name)
+            and x.value.id == "self" and isinstance(x.ctx, ast.Load)]
+
+
+def _where(tree: ast.Module, name: str) -> str:
+    """Where a definition called `name` now sits, so one edit can move it back."""
+    for top in tree.body:
+        if isinstance(top, (ast.FunctionDef, ast.AsyncFunctionDef)) and top.name == name:
+            return f"it is now at module level (line {top.lineno})"
+        for inner in ast.walk(top):
+            if inner is not top and isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef)) and inner.name == name:
+                return f"it is now inside {getattr(top, 'name', 'another block')} (line {inner.lineno})"
+    return "no definition found in this file"
+
+
+__all__ = ["LANDED", "MISSING_METHOD", "SYNTAX", "FileStates", "Finding", "Replay", "apply_edit", "missing_methods", "refusal",
+           "replay_edits", "syntax_error"]

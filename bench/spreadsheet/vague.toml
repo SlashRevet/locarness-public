@@ -1,0 +1,29 @@
+# REFINE-1's criterion (R-157, R-159, R-160, R-172): each item as a one-line vague request, the way a user types it.
+# Written before any extender exists or runs. Each line names the feature only: no file, function or class names, no
+# rules, no examples from the item's request (the extender has to recover those; the full request is the reference it is
+# scored against: stated requirements recovered, contradictions, invented requirements).
+# Drafted by Claude, approved by the owner as drafted, 2026-10-10 (R-173).
+
+state = "approved"  # the owner approved the lines as drafted, 2026-10-10 (R-173)
+
+[vague]
+E01 = "add a tokenizer for the formulas"
+E02 = "add a parser that turns formulas into a syntax tree"
+E03 = "make formulas evaluate to a number"
+E04 = "errors like division by zero should be values, not crashes"
+E05 = "format values for display"
+E06 = "add cell references"
+E07 = "add a sheet that holds cells and their formulas"
+E08 = "handle circular references between cells"
+E09 = "add functions over cell ranges"
+E10 = "export and import the sheet as CSV"
+E11 = "add comparison operators"
+E12 = "add an IF function"
+E13 = "add text strings and joining them"
+E14 = "add rounding and absolute value functions"
+E15 = "support absolute references"
+E16 = "let a cell be copied to another cell"
+E17 = "add text functions"
+E18 = "add undo and redo"
+E19 = "show which cells depend on a cell and recalculate in the right order"
+E20 = "support other CSV delimiters and decimal commas"

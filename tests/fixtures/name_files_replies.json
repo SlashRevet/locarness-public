@@ -1,0 +1,46 @@
+{
+ "E01": {
+  "text": "FILES E01a:\n<<<\nsheet/tokens.py\n>>>\nFILES E01b:\n<<<\nsheet/tokens.py\n>>>\nFILES E01c:\n<<<\nsheet/tokens.py\nsheet/errors.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E04": {
+  "text": "FILES E04a:\n<<<\nsheet/errors.py\n>>>\nFILES E04b:\n<<<\nsheet/evaluate.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E07": {
+  "text": "",
+  "finish_reason": "length"
+ },
+ "E08": {
+  "text": "FILES E08a:\n<<<\nsheet/sheet.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E09": {
+  "text": "FILES E09a:\n<<<\nsheet/tokens.py\n>>>\nFILES E09b:\n<<<\nsheet/ast.py\nsheet/parser.py\n>>>\nFILES E09c:\n<<<\nsheet/evaluate.py\nsheet/ast.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E11": {
+  "text": "FILES E11a:\n<<<\nsheet/tokens.py\n>>>\nFILES E11b:\n<<<\nsheet/parser.py\nsheet/evaluate.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E12": {
+  "text": "FILES E12a:\n<<<\nsheet/evaluate.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E13": {
+  "text": "FILES E13a:\n<<<\nsheet/tokens.py\n>>>\nFILES E13b:\n<<<\nsheet/ast.py\nsheet/parser.py\nsheet/evaluate.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E14": {
+  "text": "FILES E14a:\n<<<\nsheet/functions.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E16": {
+  "text": "FILES E16a:\n<<<\nsheet/tokens.py\n>>>\nFILES E16b:\n<<<\nsheet/ast.py\nsheet/parser.py\nsheet/evaluate.py\n>>>\nFILES E16c:\n<<<\nsheet/sheet.py\n>>>",
+  "finish_reason": "stop"
+ },
+ "E17": {
+  "text": "",
+  "finish_reason": "length"
+ }
+}

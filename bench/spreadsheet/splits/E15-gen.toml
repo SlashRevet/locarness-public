@@ -1,0 +1,44 @@
+# E15 cut by code (D-203, first form; R-706, R-707): locarness/slicer.py from the proof file's goals and the start
+# state, no model call. The hand cut it is compared with is splits/E15.toml (never edited).
+# THE FIRST FORM'S LIMIT (R-706): code writes no slice acceptance test. Each `visible` below is the hand cut's name for the
+# slice sharing the most goals (else the most files), or the parent's own test when none shares any. `spikes.p0.split
+# --check` runs each slice's visible test red on the start state and green on the reference; it says nothing about the cut (R-708).
+parent = "E15"
+
+[[sub]]
+id = "E15a"
+title = "Absolute references: sheet/tokens.py"
+visible = "test_e15a_tokens.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g4_token_keeps_dollars_other_shapes_still_raise"]
+request = """
+Change only `sheet/tokens.py`.
+- A REF token's text keeps any `$` signs verbatim, upper-casing only the letters ($a$1 -> $A$1); a `$` that does not form one of the three absolute shapes still raises SheetSyntaxError (a lone `$`, or `$` before more than 3 column letters).
+"""
+background = """
+Where the goals' checked values are made (code facts):
+- Token("REF") values are made at sheet/tokens.py:70, only under `m`, `_REF.fullmatch(word)`.
+"""
+
+[[sub]]
+id = "E15b"
+title = "Absolute references: sheet/ast.py, sheet/parser.py, sheet/sheet.py"
+visible = "test_e15_absolute_refs.py"
+write_roots = ["sheet/ast.py", "sheet/parser.py", "sheet/sheet.py"]
+goals = ["test_g1_three_absolute_shapes", "test_g2_evaluates_like_plain", "test_g3_ref_defaults"]
+request = """
+Change `sheet/ast.py`, `sheet/parser.py` and `sheet/sheet.py`.
+- $A$1, $A1, A$1: a `$` before the column letters and/or before the row number marks that part absolute.
+- They evaluate exactly like the equivalent plain reference.
+- Ref gains col_abs and row_abs with default False; a plain reference still parses to Ref(0, 0).
+"""
+background = """
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), sheet/parser.py (3), tests/test_e06_refs.py (3) · returns 2 values; keep it
+- ref_name: defined in sheet/refs.py · used by: sheet/sheet.py (4), tests/test_e06_refs.py (2)
+- evaluate: defined in sheet/evaluate.py · used by: sheet/evaluate.py (9), sheet/calc.py (2), sheet/sheet.py (2)
+- format_value: defined in sheet/format.py · used by: tests/test_e05_format.py (4), sheet/evaluate.py (3), sheet/sheet.py (2)
+Where the goals' checked values are made (code facts):
+- Ref values are made at sheet/parser.py:107, only under `tok.kind == 'REF'`.
+- Ref values are made at sheet/parser.py:110, only under `tok.kind == 'REF'`, `self.accept('COLON')`.
+"""

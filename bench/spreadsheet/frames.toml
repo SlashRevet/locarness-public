@@ -1,0 +1,14 @@
+# Frame lines for the D-037 (a) A/B. A frame names the task type and repeats what to watch from the
+# item's own request. It must never add a requirement the request doesn't state.
+
+[frame]
+E01 = "Type: new tokenizer module. Watch: any character that is not a number, operator, parenthesis, or whitespace must raise SheetSyntaxError; empty input gives []; pos is the index of the token's first character."
+E02 = "Type: recursive-descent parser. Watch: ^ is right-associative and unary minus binds tighter than ^; every malformed input (empty, unbalanced parentheses, missing operand, leftover tokens) must raise SheetSyntaxError."
+E03 = "Type: evaluator. Watch: results are always Decimal, never float; an exponent written as 2.0 counts as integral; negative exponents work."
+E04 = "Type: change evaluation errors from exceptions to values. Watch: no evaluation error may raise; 0^0 and non-integral exponents give #NUM!, 0^negative gives #DIV/0!; the leftmost operand's error wins."
+E05 = "Type: display formatting. Watch: never scientific notation; zero in any form (including -0 and 0.000) is \"0\"; text passes through unchanged."
+E06 = "Type: cell references across tokenizer, AST, parser, and evaluator. Watch: invalid references (A0, 1A, A, AAAA1, empty) and any other word raise SheetSyntaxError; references are case-insensitive; an empty cell (None) counts as 0; without a resolver a reference is #REF!."
+E07 = "Type: new Sheet class. Watch: a formula with a syntax error raises and leaves the cell unchanged; \"1e5\" is text; errors take precedence over #VALUE!, leftmost error first; a bare reference to a text cell returns the text."
+E08 = "Type: cycle detection. Watch: only a real cycle gives #CYCLE!; a cell reached twice without a cycle (diamond) is not one; once the cycle is broken, values compute again."
+E09 = "Type: functions and ranges across tokenizer, AST, parser, and evaluator. Watch: empty and text cells in ranges are skipped; a direct text argument gives #VALUE!; an unknown function gives #NAME? before anything else; a range outside a call gives #VALUE!, without a resolver #REF!."
+E10 = "Type: CSV export and import. Watch: the rectangle always starts at A1, leading empty rows and columns included; values are formatted with format_value; quoting by the csv module; an empty sheet gives an empty string."

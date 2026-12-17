@@ -1,0 +1,61 @@
+# E09 split into single-file sub-items, as a director model would split it (PLAN-2, MOD-7).
+# They run in order in one workspace; each one sees a handover from the ones before.
+# The score at the end is the original E09 hidden test file.
+parent = "E09"
+
+[[sub]]
+id = "E09a"
+title = "Tokenizer: names, commas, colons"
+visible = "test_e09a_tokens.py"
+request = """
+Change only `sheet/tokens.py`.
+- A word directly followed by `(` (spaces allowed between them) becomes a NAME token with upper-case
+  text: `sum(` -> NAME `SUM`, `max (` -> NAME `MAX`, `LOG10(` -> NAME `LOG10`.
+- `,` becomes a COMMA token and `:` a COLON token.
+- Cell references (REF) and the error for any other word stay as they are.
+"""
+
+[[sub]]
+id = "E09b"
+title = "AST and parser: ranges and calls"
+visible = "test_e09b_parser.py"
+request = """
+Change `sheet/ast.py` and `sheet/parser.py`.
+In `sheet/ast.py`:
+- add frozen dataclasses `Range(start: Ref, end: Ref)` and `Call(name: str, args: tuple)`
+- add `cells_in(rng: Range)` that yields every `(col, row)` of the range row by row, top to bottom,
+  left to right; the corners may be given in any order
+- extend `refs_in(node)` so a Range yields all its cells and a Call yields the refs of its args
+In `sheet/parser.py`, in `primary()`:
+- a REF followed by COLON and another REF is a `Range`
+- a NAME must be followed by `(`, then zero or more comma-separated expressions, then `)`;
+  it becomes `Call(name, tuple(args))`. A malformed call raises SheetSyntaxError.
+"""
+
+[[sub]]
+id = "E09c"
+title = "Function library"
+visible = "test_e09c_functions.py"
+request = """
+Create `sheet/functions.py` with `FUNCTIONS = {"SUM", "MIN", "MAX", "AVERAGE", "COUNT"}` and
+`apply_function(name: str, values: list)`. `values` holds Decimals and ErrorValues.
+- a name not in FUNCTIONS -> `errors.NAME` (checked first, before anything else)
+- any ErrorValue in values -> that error (the first one)
+- SUM: sum (0 for no values); MIN / MAX: smallest / largest (0 for no values)
+- AVERAGE: mean, `errors.DIV0` for no values; COUNT: number of values, as a Decimal
+"""
+
+[[sub]]
+id = "E09d"
+title = "Evaluator: calls and ranges"
+visible = "test_e09d_evaluate.py"
+also_visible = ["test_e09_functions.py"]
+request = """
+Change only `sheet/evaluate.py`. Use `cells_in` from `sheet/ast.py` and `apply_function` from
+`sheet/functions.py` (both exist already).
+- a `Range` evaluated on its own (outside a call) -> `errors.VALUE`
+- a `Call`: build a flat list of values from the args, then return `apply_function(name, values)`:
+  - a Range arg: without a resolver -> return `errors.REF`; otherwise add the value of every cell
+    of the range, skipping empty cells (resolve returns None) and text cells (str)
+  - any other arg: evaluate it; if the result is text (str) -> return `errors.VALUE`; else add it
+"""

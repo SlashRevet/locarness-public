@@ -1,0 +1,78 @@
+{
+  "uses": ["rust_project::domain::issue::{Issue, Severity}"],
+  "values": [
+    {
+      "name": "a",
+      "type": "Issue",
+      "expr": "Issue {\n            id: String::from(\"A\"),\n            severity: Severity::Warn,\n            timestamp: None,\n            source: None,\n            category: None,\n            message: String::from(\"msg\"),\n            occurrence_count: 2,\n            first_seen_line: 10,\n            last_seen_line: 20,\n            seen_lines: vec![10, 20],\n        }"
+    },
+    {
+      "name": "b",
+      "type": "Issue",
+      "expr": "Issue {\n            id: String::from(\"A\"),\n            severity: Severity::Warn,\n            timestamp: None,\n            source: None,\n            category: None,\n            message: String::from(\"msg\"),\n            occurrence_count: 3,\n            first_seen_line: 5,\n            last_seen_line: 15,\n            seen_lines: vec![5, 10, 15],\n        }"
+    },
+    {
+      "name": "issues",
+      "type": "Vec<Issue>",
+      "expr": "vec![a.clone(), b.clone()]"
+    }
+  ],
+  "goals": [
+    {
+      "id": "g1",
+      "given": "two issues with the same signature and counts 2 and 3",
+      "steps": [],
+      "call": "group(issues)",
+      "expect": [
+        {
+          "actual": "result[0].occurrence_count",
+          "equals": "5usize",
+          "say": "merged count is the sum of both counts",
+          "msg": "\"expected occurrence_count to be 5 (2 + 3)\""
+        }
+      ]
+    },
+    {
+      "id": "g2",
+      "given": "two issues with overlapping seen_lines [10, 20] and [5, 10, 15]",
+      "steps": [],
+      "call": "group(issues)",
+      "expect": [
+        {
+          "actual": "result[0].seen_lines",
+          "equals": "vec![5usize, 10usize, 15usize, 20usize]",
+          "say": "merged seen_lines are sorted ascending with no duplicates",
+          "msg": "\"expected seen_lines to be [5, 10, 15, 20]\""
+        },
+        {
+          "actual": "result[0].first_seen_line",
+          "equals": "5usize",
+          "say": "first_seen_line is the first of merged seen_lines",
+          "msg": "\"expected first_seen_line to be 5\""
+        },
+        {
+          "actual": "result[0].last_seen_line",
+          "equals": "20usize",
+          "say": "last_seen_line is the last of merged seen_lines",
+          "msg": "\"expected last_seen_line to be 20\""
+        }
+      ]
+    },
+    {
+      "id": "g3",
+      "given": "a list of issues grouped once",
+      "steps": [
+        "let once = group(issues);"
+      ],
+      "call": "group(once)",
+      "expect": [
+        {
+          "actual": "result == once",
+          "equals": "true",
+          "say": "group is idempotent: grouping an already-grouped list yields the same result",
+          "msg": "\"expected group(group(x)) to equal group(x)\""
+        }
+      ]
+    }
+  ]
+}

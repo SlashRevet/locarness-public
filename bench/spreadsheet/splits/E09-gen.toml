@@ -1,0 +1,62 @@
+# E09 cut by code (D-203, first form; R-706, R-707): locarness/slicer.py from the proof file's goals and the start
+# state, no model call. The hand cut it is compared with is splits/E09.toml (never edited).
+# THE FIRST FORM'S LIMIT (R-706): code writes no slice acceptance test. Each `visible` below is the hand cut's name for the
+# slice sharing the most goals (else the most files), or the parent's own test when none shares any. `spikes.p0.split
+# --check` runs each slice's visible test red on the start state and green on the reference; it says nothing about the cut (R-708).
+parent = "E09"
+
+[[sub]]
+id = "E09a"
+title = "Functions and ranges: sheet/tokens.py"
+visible = "test_e09a_tokens.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g1_tokens"]
+request = """
+Change only `sheet/tokens.py`.
+- A word directly followed by `(` (spaces allowed) is a NAME token, upper-cased; `,` is COMMA and `:` is COLON.
+"""
+background = """
+Where the goals' checked values are made (code facts):
+- Token("NUMBER") values are made at sheet/tokens.py:33, only under `m`.
+- Token("REF") values are made at sheet/tokens.py:40, only under `m`, `_REF.fullmatch(word)`.
+"""
+
+[[sub]]
+id = "E09b"
+title = "Functions and ranges: sheet/ast.py, sheet/parser.py"
+visible = "test_e09b_parser.py"
+write_roots = ["sheet/ast.py", "sheet/parser.py"]
+goals = ["test_g2_ast_and_parser"]
+request = """
+Change `sheet/ast.py` and `sheet/parser.py`.
+- Range(start: Ref, end: Ref) and Call(name, args: tuple); A1:B3 is a Range; NAME(arg, ...) is a Call with zero or more args.
+"""
+background = """
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), tests/test_e06_refs.py (3), sheet/parser.py (2) · returns 2 values; keep it
+Where the goals' checked values are made (code facts):
+- Num values are made at sheet/parser.py:82, only under `tok.kind == 'NUMBER'`.
+- Ref values are made at sheet/parser.py:88, only under `tok.kind == 'REF'`.
+"""
+
+[[sub]]
+id = "E09c"
+title = "Functions and ranges: sheet/calc.py, sheet/sheet.py"
+visible = "test_e09_functions.py"
+write_roots = ["sheet/calc.py", "sheet/sheet.py"]
+goals = ["test_g3_range_expansion", "test_g4_direct_text_argument", "test_g5_errors_and_unknown_function", "test_g6_empty_calls", "test_g7_range_outside_a_call", "test_g8_precedents_of_a_range"]
+request = """
+Change `sheet/calc.py` and `sheet/sheet.py`.
+- A range argument expands to its cells (corners in any order); empty and text cells in a range are skipped; COUNT counts numbers.
+- A direct argument that is text gives #VALUE!.
+- Any ErrorValue among the values -> that error (also from a cell inside a range, and from a nested call); an unknown function -> #NAME? (checked first); names are case-insensitive.
+- SUM of nothing = 0; MIN/MAX of nothing = 0; AVERAGE of nothing = #DIV/0!; COUNT of nothing = 0.
+- A range outside a function call evaluates to #VALUE!; a range without a resolver gives #REF!.
+- Sheet.precedents includes every cell of a range.
+"""
+background = """
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), tests/test_e06_refs.py (3), sheet/parser.py (2) · returns 2 values; keep it
+- evaluate: defined in sheet/evaluate.py · used by: sheet/evaluate.py (3), sheet/calc.py (2), sheet/sheet.py (2)
+- ref_name: defined in sheet/refs.py · used by: sheet/sheet.py (2), tests/test_e06_refs.py (2)
+"""

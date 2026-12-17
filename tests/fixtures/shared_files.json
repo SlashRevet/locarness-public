@@ -1,0 +1,1397 @@
+{
+ "code": {
+  "table": {
+   "A": [
+    "E09",
+    "E13"
+   ],
+   "A-forced": [
+    "E04",
+    "E06",
+    "E09",
+    "E10",
+    "E11",
+    "E13",
+    "E15",
+    "E16"
+   ],
+   "B": [
+    "E01",
+    "E04",
+    "E07",
+    "E08",
+    "E09",
+    "E11",
+    "E12",
+    "E13",
+    "E14",
+    "E16",
+    "E17"
+   ],
+   "C": [
+    "E01",
+    "E09"
+   ]
+  },
+  "items": {
+   "E01": [
+    {
+     "kind": "B",
+     "slice": "E01a",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:4-5",
+     "text": "class SheetSyntaxError(ValueError): ⏎     \"\"\"Raised by the tokenizer a",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E01b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:4-5",
+     "text": "class SheetSyntaxError(ValueError): ⏎     \"\"\"Raised by the tokenizer a",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E01c",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:4-5",
+     "text": "class SheetSyntaxError(ValueError): ⏎     \"\"\"Raised by the tokenizer a",
+     "owners": []
+    },
+    {
+     "kind": "C",
+     "slice": "E01a",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:4-5",
+     "text": "import re ⏎ from dataclasses import dataclass",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:4-5",
+     "text": "import re ⏎ from dataclasses import dataclass",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01a",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:10-14",
+     "text": "@dataclass(frozen=True) ⏎ class Token: ⏎     kind: str  # NUMBER, OP, ",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:10-14",
+     "text": "@dataclass(frozen=True) ⏎ class Token: ⏎     kind: str  # NUMBER, OP, ",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01a",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:17-18",
+     "text": "_NUMBER = re.compile(r\"\\d+(?:\\.\\d*)?|\\.\\d+\") ⏎ _SINGLE = {\"+\": \"OP\", \"",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:17-18",
+     "text": "_NUMBER = re.compile(r\"\\d+(?:\\.\\d*)?|\\.\\d+\") ⏎ _SINGLE = {\"+\": \"OP\", \"",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01a",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-39",
+     "text": "def tokenize(src: str) -> list[Token]: ⏎     tokens: list[Token] = [] ",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-39",
+     "text": "def tokenize(src: str) -> list[Token]: ⏎     tokens: list[Token] = [] ",
+     "owners": [
+      "E01c"
+     ]
+    }
+   ],
+   "E02": [],
+   "E03": [],
+   "E04": [
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:2-2",
+     "text": "from dataclasses import dataclass",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:9-11",
+     "text": "@dataclass(frozen=True) ⏎ class ErrorValue: ⏎     \"\"\"An evaluation err",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:13-13",
+     "text": "code: str",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:19-24",
+     "text": "DIV0 = ErrorValue(\"#DIV/0!\") ⏎ NUM = ErrorValue(\"#NUM!\") ⏎ VALUE = Err",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:6-6",
+     "text": "from . import errors",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:15-17",
+     "text": "bad = _check(value) ⏎         if bad is not None: ⏎             return",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:22-24",
+     "text": "bad = _check(left, right) ⏎         if bad is not None: ⏎             ",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:29-34",
+     "text": "def _check(*values): ⏎     \"\"\"The leftmost error among the operands; e",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:45-46",
+     "text": "if b == 0: ⏎             return errors.DIV0",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:49-49",
+     "text": "return _power(a, b)",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E04b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:53-60",
+     "text": "def _power(base: Decimal, exp: Decimal): ⏎     if exp != exp.to_integr",
+     "owners": []
+    }
+   ],
+   "E05": [],
+   "E06": [
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:4-4",
+     "text": "import re",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:8-8",
+     "text": "_REF = re.compile(r\"([A-Za-z]{1,3})([1-9]\\d*)\")",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:11-18",
+     "text": "def parse_ref(name: str) -> tuple[int, int]: ⏎     m = _REF.fullmatch(",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:18-19",
+     "text": "_WORD = re.compile(r\"[A-Za-z][A-Za-z0-9]*\") ⏎ _REF = re.compile(r\"[A-Z",
+     "owners": [
+      "E06b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:36-43",
+     "text": "m = _WORD.match(src, i) ⏎         if m: ⏎             word = m.group()",
+     "owners": [
+      "E06b"
+     ]
+    }
+   ],
+   "E07": [
+    {
+     "kind": "B",
+     "slice": "E07a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:44-45",
+     "text": "if any(isinstance(v, str) for v in values): ⏎         return errors.VA",
+     "owners": []
+    }
+   ],
+   "E08": [
+    {
+     "kind": "B",
+     "slice": "E08a",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:35-43",
+     "text": "def refs_in(node: Node) -> Iterator[tuple[int, int]]: ⏎     \"\"\"Every (",
+     "owners": []
+    }
+   ],
+   "E09": [
+    {
+     "kind": "C",
+     "slice": "E09a",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:32-53",
+     "text": "@dataclass(frozen=True) ⏎ class Range: ⏎     start: Ref ⏎     end: Ref",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:32-53",
+     "text": "@dataclass(frozen=True) ⏎ class Range: ⏎     start: Ref ⏎     end: Ref",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A",
+     "slice": "E09c",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:65-69",
+     "text": "elif isinstance(node, Range): ⏎         yield from cells_in(node) ⏎   ",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:7-8",
+     "text": "from .ast import BinOp, Call, Neg, Num, Range, Ref, cells_in ⏎ from .f",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:24-27",
+     "text": "if isinstance(node, Range): ⏎         return errors.VALUE  # a range i",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:80-96",
+     "text": "def _call(node: Call, resolve): ⏎     \"\"\"Flatten the arguments: ranges",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:4-4",
+     "text": "from decimal import Decimal",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:6-6",
+     "text": "from . import errors",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:8-8",
+     "text": "FUNCTIONS = {\"SUM\", \"MIN\", \"MAX\", \"AVERAGE\", \"COUNT\"}",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09a",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09b",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:10-10",
+     "text": "from .ast import BinOp, Call, Neg, Num, Range, Ref",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:89-91",
+     "text": "if self.accept(\"COLON\"): ⏎                 end = self.expect(\"REF\") ⏎ ",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:93-101",
+     "text": "if tok.kind == \"NAME\": ⏎             self.expect(\"LPAREN\") ⏎          ",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-21",
+     "text": "_SINGLE.update({\",\": \"COMMA\", \":\": \"COLON\"})",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-21",
+     "text": "_SINGLE.update({\",\": \"COMMA\", \":\": \"COLON\"})",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:40-43",
+     "text": "if src[m.end():].lstrip().startswith(\"(\"): ⏎                 tokens.ap",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:40-43",
+     "text": "if src[m.end():].lstrip().startswith(\"(\"): ⏎                 tokens.ap",
+     "owners": [
+      "E09a"
+     ]
+    }
+   ],
+   "E10": [
+    {
+     "kind": "A-forced",
+     "slice": "E10b",
+     "file": "sheet/sheet.py",
+     "lines": "sheet/sheet.py:56-71",
+     "text": "def to_csv(self) -> str: ⏎         \"\"\"Computed values of the rectangle",
+     "owners": [
+      "E10a"
+     ]
+    }
+   ],
+   "E11": [
+    {
+     "kind": "B",
+     "slice": "E11b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:9-9",
+     "text": "_COMPARE_OPS = (\"=\", \"<>\", \"<\", \"<=\", \">\", \">=\")",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E11b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:68-69",
+     "text": "if op in _COMPARE_OPS: ⏎         return _compare(op, a, b)",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E11b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:83-96",
+     "text": "def _compare(op: str, a, b) -> Decimal: ⏎     if op == \"=\": ⏎         ",
+     "owners": []
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E11b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:22-23",
+     "text": "_SINGLE.update({\"=\": \"OP\", \"<\": \"OP\", \">\": \"OP\"}) ⏎ _TWO_CHAR_OPS = (\"",
+     "owners": [
+      "E11a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E11b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:51-54",
+     "text": "if src[i : i + 2] in _TWO_CHAR_OPS: ⏎             tokens.append(Token(",
+     "owners": [
+      "E11a"
+     ]
+    }
+   ],
+   "E12": [
+    {
+     "kind": "B",
+     "slice": "E12a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:101-102",
+     "text": "if node.name == \"IF\": ⏎         return _if(node.args, resolve)",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E12a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:120-129",
+     "text": "def _if(args: tuple, resolve): ⏎     \"\"\"IF(cond, then, else): lazy -- ",
+     "owners": []
+    }
+   ],
+   "E13": [
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:7-7",
+     "text": "from .ast import BinOp, Call, Neg, Num, Range, Ref, Str, cells_in",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:9-9",
+     "text": "from .format import format_value",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:20-21",
+     "text": "return node.value ⏎     if isinstance(node, Str):",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:41-41",
+     "text": "bad = _check_bin(node.op, left, right)",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:54-55",
+     "text": "return errors.VALUE ⏎     return None",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:58-59",
+     "text": "def _check_bin(op: str, left, right): ⏎     \"\"\"Error propagation and t",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:61-72",
+     "text": "'&' accepts text on either side; '=' and '<>' accept text when BOTH si",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:92-93",
+     "text": "if op == \"&\": ⏎         return _concat(a, b)",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E13b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:123-126",
+     "text": "def _concat(a, b) -> str: ⏎     left = a if isinstance(a, str) else fo",
+     "owners": []
+    },
+    {
+     "kind": "A",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:24-24",
+     "text": "_SINGLE.update({\"&\": \"OP\"})",
+     "owners": [
+      "E13a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:27-42",
+     "text": "def _read_string(src: str, start: int) -> tuple[Token, int]: ⏎     \"\"\"",
+     "owners": [
+      "E13a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:52-55",
+     "text": "continue ⏎         if ch == '\"': ⏎             tok, i = _read_string(s",
+     "owners": [
+      "E13a"
+     ]
+    }
+   ],
+   "E14": [
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:5-5",
+     "text": "from decimal import ROUND_HALF_UP",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:134-137",
+     "text": "if node.name == \"ROUND\": ⏎         return _round_call(node.args, resol",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:167-175",
+     "text": "def _round_call(args: tuple, resolve): ⏎     if len(args) != 2: ⏎     ",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:178-185",
+     "text": "def _abs_call(args: tuple, resolve): ⏎     if len(args) != 1: ⏎       ",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:188-192",
+     "text": "def _round(x: Decimal, n: Decimal) -> Decimal: ⏎     if n != n.to_inte",
+     "owners": []
+    }
+   ],
+   "E15": [
+    {
+     "kind": "A-forced",
+     "slice": "E15b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:20-20",
+     "text": "_ABS_REF = re.compile(r\"\\$?[A-Za-z]{1,3}\\$?[1-9]\\d*\")",
+     "owners": [
+      "E15a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E15b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:63-68",
+     "text": "if ch == \"$\" or ch.isalpha(): ⏎             m2 = _ABS_REF.match(src, i",
+     "owners": [
+      "E15a"
+     ]
+    }
+   ],
+   "E16": [
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:51-56",
+     "text": "@dataclass(frozen=True) ⏎ class ErrorLit: ⏎     code: str  # currently",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "B",
+     "slice": "E16b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:8-8",
+     "text": "from .ast import BinOp, Call, ErrorLit, Neg, Num, Range, Ref, Str, cel",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E16c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:8-8",
+     "text": "from .ast import BinOp, Call, ErrorLit, Neg, Num, Range, Ref, Str, cel",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E16b",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:24-25",
+     "text": "if isinstance(node, ErrorLit): ⏎         return errors.ErrorValue(node",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E16c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:24-25",
+     "text": "if isinstance(node, ErrorLit): ⏎         return errors.ErrorValue(node",
+     "owners": []
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:10-10",
+     "text": "from .ast import BinOp, Call, ErrorLit, Neg, Num, Range, Ref, Str",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:118-119",
+     "text": "if tok.kind == \"ERROR\": ⏎             return ErrorLit(tok.text)",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:58-61",
+     "text": "if ch == \"#\" and src[i : i + 5] == \"#REF!\": ⏎             tokens.appen",
+     "owners": [
+      "E16a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:58-61",
+     "text": "if ch == \"#\" and src[i : i + 5] == \"#REF!\": ⏎             tokens.appen",
+     "owners": [
+      "E16a"
+     ]
+    }
+   ],
+   "E17": [
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:140-143",
+     "text": "if node.name in (\"LEN\", \"UPPER\", \"LOWER\"): ⏎         return _text_unar",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:201-203",
+     "text": "def _text_value(value) -> str: ⏎     \"\"\"A value as text for a text fun",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:206-217",
+     "text": "def _text_unary(name: str, args: tuple, resolve): ⏎     if len(args) !",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:220-238",
+     "text": "def _concat_call(args: tuple, resolve): ⏎     parts = [] ⏎     for arg",
+     "owners": []
+    }
+   ],
+   "E18": [],
+   "E19": [],
+   "E20": []
+  }
+ },
+ "planner": {
+  "table": {
+   "A": [
+    "E13"
+   ],
+   "A-forced": [
+    "E04",
+    "E06",
+    "E09",
+    "E10",
+    "E11",
+    "E13",
+    "E15",
+    "E16"
+   ],
+   "B": [
+    "E07",
+    "E08",
+    "E09",
+    "E14",
+    "E17"
+   ],
+   "C": [
+    "E01",
+    "E09"
+   ]
+  },
+  "items": {
+   "E01": [
+    {
+     "kind": "C",
+     "slice": "E01a",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:4-5",
+     "text": "class SheetSyntaxError(ValueError): ⏎     \"\"\"Raised by the tokenizer a",
+     "owners": [
+      "E01c"
+     ]
+    },
+    {
+     "kind": "C",
+     "slice": "E01b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:4-5",
+     "text": "class SheetSyntaxError(ValueError): ⏎     \"\"\"Raised by the tokenizer a",
+     "owners": [
+      "E01c"
+     ]
+    }
+   ],
+   "E02": [],
+   "E03": [],
+   "E04": [
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:2-2",
+     "text": "from dataclasses import dataclass",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:9-11",
+     "text": "@dataclass(frozen=True) ⏎ class ErrorValue: ⏎     \"\"\"An evaluation err",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:13-13",
+     "text": "code: str",
+     "owners": [
+      "E04a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E04b",
+     "file": "sheet/errors.py",
+     "lines": "sheet/errors.py:19-24",
+     "text": "DIV0 = ErrorValue(\"#DIV/0!\") ⏎ NUM = ErrorValue(\"#NUM!\") ⏎ VALUE = Err",
+     "owners": [
+      "E04a"
+     ]
+    }
+   ],
+   "E05": [],
+   "E06": [
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:4-4",
+     "text": "import re",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:8-8",
+     "text": "_REF = re.compile(r\"([A-Za-z]{1,3})([1-9]\\d*)\")",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/refs.py",
+     "lines": "sheet/refs.py:11-18",
+     "text": "def parse_ref(name: str) -> tuple[int, int]: ⏎     m = _REF.fullmatch(",
+     "owners": [
+      "E06a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:18-19",
+     "text": "_WORD = re.compile(r\"[A-Za-z][A-Za-z0-9]*\") ⏎ _REF = re.compile(r\"[A-Z",
+     "owners": [
+      "E06b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E06c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:36-43",
+     "text": "m = _WORD.match(src, i) ⏎         if m: ⏎             word = m.group()",
+     "owners": [
+      "E06b"
+     ]
+    }
+   ],
+   "E07": [
+    {
+     "kind": "B",
+     "slice": "E07a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:44-45",
+     "text": "if any(isinstance(v, str) for v in values): ⏎         return errors.VA",
+     "owners": []
+    }
+   ],
+   "E08": [
+    {
+     "kind": "B",
+     "slice": "E08a",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:35-43",
+     "text": "def refs_in(node: Node) -> Iterator[tuple[int, int]]: ⏎     \"\"\"Every (",
+     "owners": []
+    }
+   ],
+   "E09": [
+    {
+     "kind": "C",
+     "slice": "E09a",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:32-53",
+     "text": "@dataclass(frozen=True) ⏎ class Range: ⏎     start: Ref ⏎     end: Ref",
+     "owners": [
+      "E09b",
+      "E09c"
+     ]
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:4-4",
+     "text": "from decimal import Decimal",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:6-6",
+     "text": "from . import errors",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:8-8",
+     "text": "FUNCTIONS = {\"SUM\", \"MIN\", \"MAX\", \"AVERAGE\", \"COUNT\"}",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09a",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09b",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E09c",
+     "file": "sheet/functions.py",
+     "lines": "sheet/functions.py:11-28",
+     "text": "def apply_function(name: str, values: list): ⏎     if name not in FUNC",
+     "owners": []
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:10-10",
+     "text": "from .ast import BinOp, Call, Neg, Num, Range, Ref",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:89-91",
+     "text": "if self.accept(\"COLON\"): ⏎                 end = self.expect(\"REF\") ⏎ ",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:93-101",
+     "text": "if tok.kind == \"NAME\": ⏎             self.expect(\"LPAREN\") ⏎          ",
+     "owners": [
+      "E09b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-21",
+     "text": "_SINGLE.update({\",\": \"COMMA\", \":\": \"COLON\"})",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:21-21",
+     "text": "_SINGLE.update({\",\": \"COMMA\", \":\": \"COLON\"})",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:40-43",
+     "text": "if src[m.end():].lstrip().startswith(\"(\"): ⏎                 tokens.ap",
+     "owners": [
+      "E09a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E09c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:40-43",
+     "text": "if src[m.end():].lstrip().startswith(\"(\"): ⏎                 tokens.ap",
+     "owners": [
+      "E09a"
+     ]
+    }
+   ],
+   "E10": [
+    {
+     "kind": "A-forced",
+     "slice": "E10b",
+     "file": "sheet/sheet.py",
+     "lines": "sheet/sheet.py:56-71",
+     "text": "def to_csv(self) -> str: ⏎         \"\"\"Computed values of the rectangle",
+     "owners": [
+      "E10a"
+     ]
+    }
+   ],
+   "E11": [
+    {
+     "kind": "A-forced",
+     "slice": "E11b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:22-23",
+     "text": "_SINGLE.update({\"=\": \"OP\", \"<\": \"OP\", \">\": \"OP\"}) ⏎ _TWO_CHAR_OPS = (\"",
+     "owners": [
+      "E11a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E11b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:51-54",
+     "text": "if src[i : i + 2] in _TWO_CHAR_OPS: ⏎             tokens.append(Token(",
+     "owners": [
+      "E11a"
+     ]
+    }
+   ],
+   "E12": [],
+   "E13": [
+    {
+     "kind": "A",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:24-24",
+     "text": "_SINGLE.update({\"&\": \"OP\"})",
+     "owners": [
+      "E13a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:27-42",
+     "text": "def _read_string(src: str, start: int) -> tuple[Token, int]: ⏎     \"\"\"",
+     "owners": [
+      "E13a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E13b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:52-55",
+     "text": "continue ⏎         if ch == '\"': ⏎             tok, i = _read_string(s",
+     "owners": [
+      "E13a"
+     ]
+    }
+   ],
+   "E14": [
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:5-5",
+     "text": "from decimal import ROUND_HALF_UP",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:134-137",
+     "text": "if node.name == \"ROUND\": ⏎         return _round_call(node.args, resol",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:167-175",
+     "text": "def _round_call(args: tuple, resolve): ⏎     if len(args) != 2: ⏎     ",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:178-185",
+     "text": "def _abs_call(args: tuple, resolve): ⏎     if len(args) != 1: ⏎       ",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E14a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:188-192",
+     "text": "def _round(x: Decimal, n: Decimal) -> Decimal: ⏎     if n != n.to_inte",
+     "owners": []
+    }
+   ],
+   "E15": [
+    {
+     "kind": "A-forced",
+     "slice": "E15b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:20-20",
+     "text": "_ABS_REF = re.compile(r\"\\$?[A-Za-z]{1,3}\\$?[1-9]\\d*\")",
+     "owners": [
+      "E15a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E15b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:63-68",
+     "text": "if ch == \"$\" or ch.isalpha(): ⏎             m2 = _ABS_REF.match(src, i",
+     "owners": [
+      "E15a"
+     ]
+    }
+   ],
+   "E16": [
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/ast.py",
+     "lines": "sheet/ast.py:51-56",
+     "text": "@dataclass(frozen=True) ⏎ class ErrorLit: ⏎     code: str  # currently",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:8-8",
+     "text": "from .ast import BinOp, Call, ErrorLit, Neg, Num, Range, Ref, Str, cel",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:24-25",
+     "text": "if isinstance(node, ErrorLit): ⏎         return errors.ErrorValue(node",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:10-10",
+     "text": "from .ast import BinOp, Call, ErrorLit, Neg, Num, Range, Ref, Str",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/parser.py",
+     "lines": "sheet/parser.py:118-119",
+     "text": "if tok.kind == \"ERROR\": ⏎             return ErrorLit(tok.text)",
+     "owners": [
+      "E16b"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16b",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:58-61",
+     "text": "if ch == \"#\" and src[i : i + 5] == \"#REF!\": ⏎             tokens.appen",
+     "owners": [
+      "E16a"
+     ]
+    },
+    {
+     "kind": "A-forced",
+     "slice": "E16c",
+     "file": "sheet/tokens.py",
+     "lines": "sheet/tokens.py:58-61",
+     "text": "if ch == \"#\" and src[i : i + 5] == \"#REF!\": ⏎             tokens.appen",
+     "owners": [
+      "E16a"
+     ]
+    }
+   ],
+   "E17": [
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:140-143",
+     "text": "if node.name in (\"LEN\", \"UPPER\", \"LOWER\"): ⏎         return _text_unar",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:201-203",
+     "text": "def _text_value(value) -> str: ⏎     \"\"\"A value as text for a text fun",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:206-217",
+     "text": "def _text_unary(name: str, args: tuple, resolve): ⏎     if len(args) !",
+     "owners": []
+    },
+    {
+     "kind": "B",
+     "slice": "E17a",
+     "file": "sheet/evaluate.py",
+     "lines": "sheet/evaluate.py:220-238",
+     "text": "def _concat_call(args: tuple, resolve): ⏎     parts = [] ⏎     for arg",
+     "owners": []
+    }
+   ],
+   "E18": [],
+   "E19": [],
+   "E20": []
+  }
+ }
+}

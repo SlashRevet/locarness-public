@@ -1,0 +1,109 @@
+"""Adaptive repair configuration and loop-collapse checkpoint-resume helpers."""
+from __future__ import annotations
+
+import subprocess
+from dataclasses import is_dataclass, replace
+from pathlib import Path
+
+_EDIT_ACTIONS = frozenset({"replace", "write_file", "replace_part", "write_part"})
+_READ_ACTIONS = frozenset({"read_file", "read_part", "list_files"})
+_DIFF_CAP = 3500
+
+
+def detect_loop_collapse(
+    step_rows: list[dict] | None,
+    step_results: list[str],
+) -> dict[str, object]:
+    """Detect degenerate repetition loops (no-op edit loops, LOOP-5 repeats, or read-only loops)."""
+    blob = "\n".join(step_results)
+    noop_hits = sum(1 for r in step_results if "nothing changed:" in r or "same as `old`" in r)
+    if noop_hits >= 2:
+        return {"detected": True, "kind": "noop_edit", "evidence": f"{noop_hits} repeated no-op edits"}
+    if "LOOP-5:" in blob:
+        return {"detected": True, "kind": "repeat_step", "evidence": "LOOP-5 exact step repetition"}
+    rows = step_rows or []
+    if len(rows) >= 4:
+        actions = [str(r.get("action") or "") for r in rows]
+        edits = sum(1 for a in actions if a in _EDIT_ACTIONS)
+        reads = [str(r.get("args") or "") for r, a in zip(rows, actions) if a in _READ_ACTIONS]
+        if edits == 0 and len(reads) >= 4 and len(set(reads)) < len(reads):
+            return {"detected": True, "kind": "read_only", "evidence": f"{len(reads)} reads with 0 edits"}
+    return {"detected": False, "kind": None, "evidence": ""}
+
+
+def checkpoint_workspace_diff(ws: Path) -> str:
+    """Return a bounded git diff of partial edits already present in `ws` (empty if clean or non-git)."""
+    if not (ws / ".git").exists():
+        return ""
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(ws), "diff"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except Exception:
+        return ""
+    diff = (proc.stdout or "").strip()
+    if len(diff) > _DIFF_CAP:
+        return diff[:_DIFF_CAP] + f"\n... [truncated {len(diff) - _DIFF_CAP} chars]"
+    return diff
+
+
+def build_checkpoint_resume_note(ws: Path, loop_info: dict[str, object]) -> str:
+    """Build a fresh-context recovery note for a repair brief when loop collapse occurred."""
+    if not loop_info.get("detected"):
+        return ""
+    kind = str(loop_info.get("kind") or "loop")
+    diff = checkpoint_workspace_diff(ws)
+    if diff:
+        return (
+            f"\n## Checkpoint Resume (Partial Progress Preserved — {kind})\n"
+            "The previous attempt hit a repetition loop after making valid partial edits.\n"
+            "Your dirty workspace diff is preserved below; do NOT rewrite everything from scratch —\n"
+            "fix only the remaining failing test/assertion:\n"
+            f"```diff\n{diff}\n```\n"
+        )
+    return (
+        f"\n## Loop Recovery ({kind} detected)\n"
+        "The previous attempt looped without making progress. Do NOT re-read the same files repeatedly;\n"
+        "inspect the target AST slice above and emit your first concrete edit immediately.\n"
+    )
+
+
+def adapt_repair_config(
+    rc,
+    step_results: list[str],
+    *,
+    invalid_steps: int = 0,
+    step_rows: list[dict] | None = None,
+) -> tuple[object, list[str]]:
+    """Auto-enable dark Locarness mitigations on the repair pass based on observed failure signatures."""
+    blob = "\n".join(step_results)
+    changes: dict[str, object] = {}
+    notes: list[str] = []
+    parse_fails = sum(1 for r in step_results if "would not parse" in r)
+    if "invalid syntax at line 1, column 1" in blob or parse_fails >= 2 or invalid_steps >= 2:
+        if getattr(rc, "reply_form", "json") != "template":
+            changes["reply_form"] = "template"
+            changes["repair_turns"] = max(1, int(getattr(rc, "repair_turns", 0)))
+            notes.append("reply_form=template")
+    if "occurs 0 times" in blob or "error[E" in blob:
+        if not getattr(rc, "numbered_parts", False):
+            changes["numbered_parts"] = True
+            notes.append("numbered_parts=True")
+    if "cut off" in blob.lower() or "max_output" in blob.lower():
+        if getattr(rc, "step_turns", "single") != "continue":
+            changes["step_turns"] = "continue"
+            notes.append("step_turns=continue")
+    loop = detect_loop_collapse(step_rows, step_results)
+    if loop["detected"]:
+        kind = str(loop["kind"])
+        notes.append(f"loop_collapse:{kind}")
+        if hasattr(rc, "temperature") and float(getattr(rc, "temperature", 0.0) or 0.0) <= 0.05:
+            changes["temperature"] = 0.2
+            notes.append("temperature=0.2")
+        if kind in ("noop_edit", "repeat_step") and not getattr(rc, "numbered_parts", False):
+            changes["numbered_parts"] = True
+            notes.append("numbered_parts=True")
+    if changes and is_dataclass(rc) and not isinstance(rc, type):
+        return replace(rc, **changes), notes
+    return rc, notes

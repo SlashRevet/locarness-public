@@ -1,0 +1,45 @@
+# E15 split into two slices as the reference cuts it (D-202, R-686…R-688; PLAN-8 (1) and (3)).
+# They run in order in one workspace; the second sees a handover from the first. The score at the end is
+# E15's hidden test file. `write_roots`, `goals` (each slice's share of E15's proof goals) and `background` are read
+# by the product-loop runner (`bench/slices.py`, `python -m bench.split`); the P0 runner's --check reads the rest.
+parent = "E15"
+
+[[sub]]
+id = "E15a"
+title = "Tokenizer: absolute references"
+visible = "test_e15a_tokens.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g4_token_keeps_dollars_other_shapes_still_raise"]
+request = """
+Change only `sheet/tokens.py`.
+- `$A$1`, `$A1` and `A$1` (a `$` immediately before the column letters and/or immediately before the row
+  number) each become one REF token. A REF token's text keeps any `$` signs verbatim and upper-cases only
+  the letters: `$a$1` -> `$A$1`.
+- Plain references stay as they are (`a1` -> REF `A1`).
+- A `$` that forms none of these shapes still raises SheetSyntaxError, as before (a lone `$`, `$1`).
+"""
+background = """
+The REF token is made in `tokenize`'s loop, which reaches the reference pattern only through the word
+branch (a letter first). A `$` never gets there: changing the pattern alone does not tokenize `$A$1`.
+The next slice turns these tokens into `Ref` nodes; this one only tokenizes.
+"""
+
+[[sub]]
+id = "E15b"
+title = "AST and parser: absolute references"
+visible = "test_e15_absolute_refs.py"
+write_roots = ["sheet/ast.py", "sheet/parser.py"]
+goals = ["test_g1_three_absolute_shapes", "test_g2_evaluates_like_plain", "test_g3_ref_defaults"]
+request = """
+Change `sheet/ast.py` and `sheet/parser.py`.
+- `Ref` gains two fields with defaults: `Ref(col: int, row: int, col_abs: bool = False, row_abs: bool = False)`.
+  A plain reference like `A1` still parses to `Ref(0, 0)`.
+- The parser turns a REF token into a `Ref` with `col_abs` / `row_abs` set by its `$` signs:
+  `$A$1` -> `Ref(0, 0, True, True)`, `$A1` -> `Ref(0, 0, True, False)`, `A$1` -> `Ref(0, 0, False, True)`.
+- They evaluate exactly like the equivalent plain reference.
+"""
+background = """
+`parse_ref` in `sheet/refs.py` keeps returning `(col, row)`: its callers unpack two values (sheet/sheet.py 8,
+sheet/parser.py 1, tests/test_e06_refs.py 3). Strip the `$` signs from the token's text and call it;
+`sheet/refs.py` is not yours to change. The tokenizer already makes REF tokens with `$` (the slice before).
+"""

@@ -1,0 +1,290 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "gemma4-12b",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-gemma4-12b-probe-r2",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 12,
+      "invalid_steps": 0,
+      "seconds": 64.3,
+      "hidden_passed": 9,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        6.74,
+        4.35,
+        7.45,
+        18.27,
+        4.81,
+        8.47,
+        2.31,
+        2.23,
+        0.79,
+        1.47,
+        2.17,
+        0.98
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 2
+      },
+      "hooks": {
+        "prove": {
+          "goals": 7,
+          "proven": 7,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 25,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 7
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-gemma4-12b-probe-r2",
+      "loop": "product",
+      "end_reason": "accepted",
+      "steps": 24,
+      "invalid_steps": 1,
+      "seconds": 319.1,
+      "hidden_passed": 5,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        2.25,
+        1.35,
+        0.98,
+        9.54,
+        92.23,
+        10.37,
+        13.95,
+        33.66,
+        27.65,
+        16.18,
+        1.98,
+        11.77,
+        10.95,
+        12.48,
+        2.14,
+        12.94,
+        2.32,
+        13.14,
+        14.12,
+        13.54,
+        3.67,
+        2.23,
+        2.52,
+        1.48
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 1,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "prove": {
+          "goals": 4,
+          "proven": 4,
+          "unproven": [],
+          "done_vetoes": 0,
+          "regression_goals": 38,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-gemma4-12b-probe-r2",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 35,
+      "invalid_steps": 0,
+      "seconds": 687.9,
+      "hidden_passed": 7,
+      "hidden_total": 11,
+      "regressions": [
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_text_in_arithmetic.test_text_in_arithmetic"
+      ],
+      "step_seconds": [
+        11.82,
+        3.65,
+        6.22,
+        6.81,
+        6.23,
+        14.31,
+        19.7,
+        8.19,
+        2.44,
+        8.49,
+        10.91,
+        12.05,
+        14.94,
+        15.51,
+        12.83,
+        17.55,
+        16.46,
+        16.78,
+        16.36,
+        16.44,
+        17.19,
+        16.02,
+        17.32,
+        16.2,
+        13.13,
+        19.57,
+        14.14,
+        0.74,
+        15.41,
+        15.6,
+        15.1,
+        15.42,
+        11.97,
+        11.69,
+        11.94
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 4
+      },
+      "hooks": {
+        "prove": {
+          "goals": 8,
+          "proven": null,
+          "unproven": [
+            "test_g1_tokens",
+            "test_g2_ast_and_parser",
+            "test_g3_range_expansion",
+            "test_g4_direct_text_argument",
+            "test_g5_errors_and_unknown_function",
+            "test_g6_empty_calls",
+            "test_g7_range_outside_a_call",
+            "test_g8_precedents_of_a_range"
+          ],
+          "done_vetoes": 0,
+          "regression_goals": 42,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 5
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked"
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-gemma4-12b-probe-r2",
+      "loop": "product",
+      "end_reason": "error",
+      "steps": 24,
+      "invalid_steps": 2,
+      "seconds": 328.9,
+      "hidden_passed": 0,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        4.44,
+        3.01,
+        4.61,
+        5.16,
+        4.48,
+        13.52,
+        1.09,
+        2.84,
+        2.44,
+        2.82,
+        5.34,
+        3.48,
+        1.52,
+        16.96,
+        8.14,
+        3.33,
+        5.77,
+        5.92,
+        13.87,
+        14.0,
+        14.01,
+        13.83,
+        88.41,
+        85.84
+      ],
+      "guards": {
+        "circles": 1,
+        "cutoffs": 2,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 4
+      },
+      "hooks": {
+        "prove": {
+          "goals": 6,
+          "proven": null,
+          "unproven": [
+            "test_g1_tokens",
+            "test_g2_lowest_precedence",
+            "test_g3_left_associative",
+            "test_g4_nested_comparisons",
+            "test_g5_truth_values",
+            "test_g6_errors_and_text"
+          ],
+          "done_vetoes": 0,
+          "regression_goals": 55,
+          "regression_red": []
+        },
+        "minimap": {
+          "names": 2
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 1
+    }
+  }
+}

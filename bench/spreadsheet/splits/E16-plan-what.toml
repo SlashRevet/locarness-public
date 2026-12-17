@@ -1,0 +1,65 @@
+# E16 cut by code (D-203, locarness/slicer.py): the files, the goals, the `visible` names, the first line of each `request`
+# and the fact lines at the end of each `background` are code's. The `request` after its first line and the `background`
+# before the fact lines were written by Qwen3.6-35B-A3B-NVFP4 (D-205, locarness/brief_writer.py), one fresh call per slice, each recorded.
+# The slices' write roots were named by Qwen3.6-35B-A3B-NVFP4 (D-208, locarness/slice_files.py) and judged by code; the kept contracts and path lines follow them.
+# Roots changed: E16b: sheet/ast.py, sheet/calc.py, sheet/parser.py -> sheet/ast.py, sheet/calc.py, sheet/evaluate.py, sheet/parser.py
+# THE ACCEPTANCE TESTS (D-209; R-706's limit for the part no hand wrote): code writes no test from nothing. A `visible` named
+# test_<slice id>_goals.py is not a file of the repository: the runner writes it as the slice's own share of the item's proof
+# file, its goals, and the LAST slice also gets the item's own test. A `visible` naming a file under splits/tests/ is hand-written.
+# The comment above each [[sub]] says which kind its test is. Neither kind says anything about the cut (R-708).
+parent = "E16"
+
+# E16a: its test is the slice's goals, tests/test_e16a_goals.py, written by the runner
+[[sub]]
+id = "E16a"
+title = "Sheet.copy: sheet/tokens.py"
+visible = "test_e16a_goals.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g7_error_token"]
+request = """
+Change only `sheet/tokens.py`.
+In `tokenize`, recognize the exact literal `#REF!` and convert it into an ERROR token. If the character is `#` but is not followed by exactly `REF!`, leave it unconsumed so the existing logic raises `SheetSyntaxError` as before. This change ensures the tokenizer correctly identifies the error literal without altering how other invalid `#` sequences are handled.
+"""
+background = """
+The current code treats `#` as an unexpected character and raises `SheetSyntaxError` immediately. To support the new error value, `#REF!` must be tokenized successfully before that check triggers. A simple substitution would break the existing syntax error behavior for bare `#` or other `#` sequences, so the new rule must be specific and placed before the general error handler. The following slice will add the `ErrorLit` AST node and update the parser to consume this ERROR token.
+"""
+
+# E16b: its test is the slice's goals, tests/test_e16b_goals.py, written by the runner
+[[sub]]
+id = "E16b"
+title = "Sheet.copy: sheet/ast.py, sheet/calc.py, sheet/evaluate.py, sheet/parser.py"
+visible = "test_e16b_goals.py"
+write_roots = ["sheet/ast.py", "sheet/calc.py", "sheet/evaluate.py", "sheet/parser.py"]
+goals = ["test_g8_error_literal_node"]
+request = """
+Change `sheet/ast.py`, `sheet/calc.py`, `sheet/evaluate.py` and `sheet/parser.py`.
+This slice adds support for the `#REF!` error value in the AST, parser, and evaluator. In the AST module, introduce a frozen dataclass `ErrorLit` holding a string code, and update the `Node` type alias to include it. In the parser, extend the primary expression handler to recognize the `ERROR` token and produce an `ErrorLit` node. In the evaluator, add a case for `ErrorLit` that returns an `ErrorValue` with the same code. Ensure that evaluation of `ErrorLit` propagates correctly through existing error-checking logic without altering the signatures or behavior of `format_value`, `apply_function`, or `parse_ref`.
+"""
+background = """
+The preceding slice converts the literal `#REF!` into an `ERROR` token, so the parser will encounter it as a distinct token kind. The existing parser raises `SheetSyntaxError` on unexpected tokens, so the primary expression handler must be extended to accept `ERROR` and construct an `ErrorLit` node. The evaluator currently handles `Num`, `Str`, `Ref`, `Range`, `Call`, `Neg`, and `BinOp`; it must be extended to evaluate `ErrorLit` by returning an `ErrorValue`. The `ErrorValue` class already exists in `errors.py` and propagates automatically via `_check` and `_check_bin`, so no changes are needed there. The kept contracts remain untouched.
+
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- format_value: defined in sheet/format.py · used by: tests/test_e05_format.py (4), sheet/evaluate.py (3), sheet/sheet.py (2)
+- apply_function: defined in sheet/functions.py · used by: sheet/evaluate.py (2)
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), tests/test_e06_refs.py (3), sheet/parser.py (2) · returns 2 values; keep it
+"""
+
+# E16c: its test is the slice's goals, tests/test_e16c_goals.py, written by the runner, and the item's own test beside it (the last slice)
+[[sub]]
+id = "E16c"
+title = "Sheet.copy: sheet/sheet.py"
+visible = "test_e16c_goals.py"
+write_roots = ["sheet/sheet.py"]
+goals = ["test_g1_non_formula_unchanged", "test_g2_empty_source_clears", "test_g3_relative_parts_shift", "test_g4_absolute_parts_stay", "test_g5_out_of_bounds_reference", "test_g6_range_endpoints", "test_g9_literal_ref_in_the_copied_text", "test_g10_shift_is_the_offset_dst_minus_src"]
+request = """
+Change only `sheet/sheet.py`.
+Implement `Sheet.copy(src: str, dst: str) -> None` in `sheet/sheet.py`. If the source cell is empty, clear the destination. If the source holds a number or text, copy it unchanged. If the source holds a formula, generate new formula text where every relative row and column reference is shifted by the offset `dst - src`. Absolute references stay unchanged. If shifting a relative reference moves it before column A or row 1, replace that reference with the literal text `#REF!`. For ranges, shift both endpoints independently; if either endpoint moves out of bounds, replace the entire range with the literal text `#REF!`. Set the destination cell to the resulting text.
+"""
+background = """
+The tokenizer and parser slices handle `#REF!` as an error token and node, but this slice must transform the raw formula text before parsing. Reference shifting depends on the source and destination positions, which cannot be determined from the parsed syntax tree alone, so an evaluation-based approach would fail. The `Sheet` class stores raw inputs in `_raw` and parsed formulas in `_formula`. `copy` must read the source's raw text, apply the reference shifting rules to produce new text, and write it to the destination using `set`. Existing helpers like `parse_ref` and `ref_name` must keep their signatures. The slice must not alter evaluation or tokenization logic, as those belong to other slices.
+
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), tests/test_e06_refs.py (3), sheet/parser.py (2) · returns 2 values; keep it
+- ref_name: defined in sheet/refs.py · used by: sheet/sheet.py (4), tests/test_e06_refs.py (2)
+- format_value: defined in sheet/format.py · used by: tests/test_e05_format.py (4), sheet/evaluate.py (3), sheet/sheet.py (2)
+"""

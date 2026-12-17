@@ -1,0 +1,457 @@
+{
+  "config": {
+    "loop": "product",
+    "model": "qwen25-coder-14b",
+    "thinking": "off",
+    "budget": 20,
+    "hooks": [
+      "prove",
+      "minimap"
+    ],
+    "role": "default",
+    "context": 16384,
+    "max_output": 8192,
+    "budget_per_goal": 2,
+    "restarts": 1,
+    "regression_proofs": true
+  },
+  "items": {
+    "E06": {
+      "item": "E06",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 16,
+      "invalid_steps": 0,
+      "seconds": 89.2,
+      "hidden_passed": 2,
+      "hidden_total": 9,
+      "regressions": [
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_left_associative.test_left_associative",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_nodes_are_frozen.test_nodes_are_frozen",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_number_value_is_decimal.test_number_value_is_decimal",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_power_above_multiplication.test_power_above_multiplication",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_power_right_associative.test_power_right_associative",
+        "tests_hidden.test_e02_parser_hidden.TestE02ParserHidden.test_unary.test_unary"
+      ],
+      "step_seconds": [
+        2.29,
+        4.24,
+        1.7,
+        3.32,
+        3.87,
+        5.69,
+        2.86,
+        2.85,
+        2.77,
+        4.14,
+        4.21,
+        0.82,
+        1.94,
+        1.25,
+        1.25,
+        1.26
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E08": {
+      "item": "E08",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 40.8,
+      "hidden_passed": 2,
+      "hidden_total": 6,
+      "regressions": [],
+      "step_seconds": [
+        10.02,
+        1.99,
+        1.29,
+        1.3,
+        1.3
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E09": {
+      "item": "E09",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 4,
+      "invalid_steps": 0,
+      "seconds": 49.7,
+      "hidden_passed": 0,
+      "hidden_total": 11,
+      "regressions": [],
+      "step_seconds": [
+        2.17,
+        1.98,
+        1.99,
+        1.99
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E11": {
+      "item": "E11",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 8,
+      "invalid_steps": 0,
+      "seconds": 74.3,
+      "hidden_passed": 5,
+      "hidden_total": 8,
+      "regressions": [],
+      "step_seconds": [
+        2.5,
+        13.53,
+        4.53,
+        2.33,
+        2.0,
+        1.86,
+        1.87,
+        1.87
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 1
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E13": {
+      "item": "E13",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 50.8,
+      "hidden_passed": 1,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        8.02,
+        2.61,
+        1.04,
+        1.04,
+        1.04
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E15": {
+      "item": "E15",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 28,
+      "invalid_steps": 0,
+      "seconds": 86.2,
+      "hidden_passed": 2,
+      "hidden_total": 10,
+      "regressions": [],
+      "step_seconds": [
+        2.9,
+        6.69,
+        1.35,
+        1.07,
+        0.63,
+        1.38,
+        0.65,
+        1.41,
+        1.21,
+        1.21,
+        1.21,
+        1.21,
+        1.21,
+        1.22,
+        1.22,
+        1.22,
+        1.23,
+        1.22,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23,
+        1.23
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E16": {
+      "item": "E16",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "blocked",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 57.3,
+      "hidden_passed": 0,
+      "hidden_total": 9,
+      "regressions": [],
+      "step_seconds": [
+        19.22,
+        1.02,
+        1.01,
+        1.02,
+        1.02
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 1,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 0
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    },
+    "E19": {
+      "item": "E19",
+      "model": "pl-qwen25-coder-14b-q4-v2-probe-r1",
+      "loop": "product",
+      "end_reason": "budget",
+      "steps": 5,
+      "invalid_steps": 0,
+      "seconds": 67.4,
+      "hidden_passed": 0,
+      "hidden_total": 10,
+      "regressions": [
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_bare_ref_to_text.test_bare_ref_to_text",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_case_insensitive_refs.test_case_insensitive_refs",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_chain.test_chain",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_empty_reference_counts_as_zero.test_empty_reference_counts_as_zero",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_error_beats_text.test_error_beats_text",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_number_literals.test_number_literals",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_raw_and_clear.test_raw_and_clear",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_recalculates_on_get.test_recalculates_on_get",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_syntax_error_leaves_cell_unchanged.test_syntax_error_leaves_cell_unchanged",
+        "tests_hidden.test_e07_sheet_hidden.TestE07SheetHidden.test_text_in_arithmetic.test_text_in_arithmetic",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_breaking_the_cycle.test_breaking_the_cycle",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_dependent_of_cycle.test_dependent_of_cycle",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_diamond_is_not_a_cycle.test_diamond_is_not_a_cycle",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_precedents.test_precedents",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_same_cell_twice_is_not_a_cycle.test_same_cell_twice_is_not_a_cycle",
+        "tests_hidden.test_e08_cycles_hidden.TestE08CyclesHidden.test_three_cycle.test_three_cycle",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_ast.test_ast",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_direct_text_argument.test_direct_text_argument",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_empty_calls.test_empty_calls",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_empty_range.test_empty_range",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_errors.test_errors",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_literal_args.test_literal_args",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_precedents_include_ranges.test_precedents_include_ranges",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_range_outside_function.test_range_outside_function",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_range_skips_text_and_empty.test_range_skips_text_and_empty",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_range_without_resolver.test_range_without_resolver",
+        "tests_hidden.test_e09_functions_hidden.TestE09FunctionsHidden.test_reversed_and_rectangular_range.test_reversed_and_rectangular_range",
+        "tests_hidden.test_e10_csv_hidden.TestE10CsvHidden.test_empty.test_empty",
+        "tests_hidden.test_e10_csv_hidden.TestE10CsvHidden.test_gaps.test_gaps",
+        "tests_hidden.test_e10_csv_hidden.TestE10CsvHidden.test_import_formulas_and_blanks.test_import_formulas_and_blanks",
+        "tests_hidden.test_e10_csv_hidden.TestE10CsvHidden.test_quoting_and_values.test_quoting_and_values",
+        "tests_hidden.test_e10_csv_hidden.TestE10CsvHidden.test_roundtrip.test_roundtrip",
+        "tests_hidden.test_e11_comparisons_hidden.TestE11ComparisonsHidden.test_text_operand_is_value_error.test_text_operand_is_value_error",
+        "tests_hidden.test_e12_if_hidden.TestE12IfHidden.test_branches_can_use_refs.test_branches_can_use_refs",
+        "tests_hidden.test_e12_if_hidden.TestE12IfHidden.test_cond_text_is_value.test_cond_text_is_value",
+        "tests_hidden.test_e13_strings_hidden.TestE13StringsHidden.test_concat_with_range_and_refs.test_concat_with_range_and_refs",
+        "tests_hidden.test_e13_strings_hidden.TestE13StringsHidden.test_text_vs_number_comparison_is_value.test_text_vs_number_comparison_is_value",
+        "tests_hidden.test_e15_absolute_refs_hidden.TestE15AbsoluteRefsHidden.test_evaluate_in_range.test_evaluate_in_range",
+        "tests_hidden.test_e15_absolute_refs_hidden.TestE15AbsoluteRefsHidden.test_precedents_uses_plain_names.test_precedents_uses_plain_names",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_copy_empty_cell_clears_destination.test_copy_empty_cell_clears_destination",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_copy_shifts_by_offset_not_distance.test_copy_shifts_by_offset_not_distance",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_non_formula_number_copied_unchanged.test_non_formula_number_copied_unchanged",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_range_endpoint_out_of_bounds_whole_range_is_ref.test_range_endpoint_out_of_bounds_whole_range_is_ref",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_raw_text_contains_literal_ref.test_raw_text_contains_literal_ref",
+        "tests_hidden.test_e16_copy_hidden.TestE16CopyHidden.test_self_copy_is_a_noop_for_relative_formula.test_self_copy_is_a_noop_for_relative_formula",
+        "tests_hidden.test_e17_text_functions_hidden.TestE17TextFunctionsHidden.test_concat_error_in_range_propagates.test_concat_error_in_range_propagates",
+        "tests_hidden.test_e17_text_functions_hidden.TestE17TextFunctionsHidden.test_concat_skips_empty_but_keeps_text_in_range.test_concat_skips_empty_but_keeps_text_in_range",
+        "tests_hidden.test_e17_text_functions_hidden.TestE17TextFunctionsHidden.test_concat_with_cell_refs.test_concat_with_cell_refs",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_failed_set_is_not_recorded.test_failed_set_is_not_recorded",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_multiple_undo_in_order.test_multiple_undo_in_order",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_redo_after_undo_of_undo_of_redo.test_redo_after_undo_of_undo_of_redo",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_redo_chain.test_redo_chain",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_redo_nothing_returns_false.test_redo_nothing_returns_false",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_set_on_a_different_cell_still_clears_redo.test_set_on_a_different_cell_still_clears_redo",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_undo_affects_only_its_own_cell.test_undo_affects_only_its_own_cell",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_undo_reverts_clear.test_undo_reverts_clear",
+        "tests_hidden.test_e18_undo_redo_hidden.TestE18UndoRedoHidden.test_undo_reverts_copy_as_one_step.test_undo_reverts_copy_as_one_step"
+      ],
+      "step_seconds": [
+        4.26,
+        1.74,
+        1.19,
+        1.2,
+        1.2
+      ],
+      "guards": {
+        "circles": 0,
+        "cutoffs": 0,
+        "outside_edits": 0,
+        "stalls": 0,
+        "missing_reads": 0,
+        "green_done": 0,
+        "budget_done": 0,
+        "auto_tests": 1
+      },
+      "hooks": {
+        "minimap": {
+          "names": 0
+        }
+      },
+      "t1_ready_step": null,
+      "attempts": 2,
+      "first_end": "blocked",
+      "repair": {
+        "failure_id": "F-001",
+        "repaired": false,
+        "escalation_bundle": ".locarness/escalations/escalation_F-001.md"
+      }
+    }
+  }
+}

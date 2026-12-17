@@ -1,0 +1,11 @@
+# locarness/sandbox-rust:1 — the sandbox for a Rust project (D-108): the Python sandbox plus the stable Rust toolchain, readable
+# by any user (the container runs as the host user with HOME=/tmp, sandbox.py). The crates come vendored in the workspace
+# (`cargo vendor`, run once with network on the project's copy), so a build needs no network (`--network none`).
+# Build: docker build -f sandbox/Dockerfile.rust -t locarness/sandbox-rust:1 sandbox/
+FROM locarness/sandbox:1
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
+RUN curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain stable \
+ && chmod -R a+rX /opt/rustup /opt/cargo \
+ && cargo --version && rustc --version
+# a build writes cargo's own cache under $CARGO_HOME; the container's HOME is /tmp, so point cargo there at run time
+ENV CARGO_HOME=/tmp/cargo

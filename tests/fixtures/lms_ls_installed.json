@@ -1,0 +1,121 @@
+[
+ {
+  "type": "llm",
+  "modelKey": "gpt-oss-20b",
+  "displayName": "GPT-OSS 20B",
+  "publisher": "lmstudio-community",
+  "path": "lmstudio-community/gpt-oss-20b-GGUF/gpt-oss-20b-MXFP4.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "lfm3-1.7b@q8_0",
+  "displayName": "LFM3 1.7B",
+  "publisher": "LiquidAI",
+  "path": "LiquidAI/LFM3-1.7B-GGUF/LFM3-1.7B-Q8_0.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "lfm3-1.7b@q4_0",
+  "displayName": "LFM3 1.7B QAD",
+  "publisher": "LiquidAI",
+  "path": "LiquidAI/LFM3-1.7B-GGUF/LFM3-1.7B-QAD-Q4_0.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "underdog-saluki-27b-1.0",
+  "displayName": "Underdog Saluki 27B 1.0 Mix",
+  "publisher": "ConwayResearch",
+  "path": "ConwayResearch/Underdog-Saluki-27B-1.0/Underdog-Saluki-27B-1.0-IQ2-mix.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "huihui-qwen3.8-27b-abliterated",
+  "displayName": "Huihui Qwen3.8 27B Abliterated UD",
+  "publisher": "huihui-ai",
+  "path": "huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF/Huihui-Qwen3.8-27B-abliterated-UD-Q2_K_XL.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-27b@iq3_xxs",
+  "displayName": "Qwen3.8 27B UD",
+  "publisher": "unsloth",
+  "path": "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-IQ3_XXS.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-27b@q2_k_xl",
+  "displayName": "Qwen3.8 27B UD",
+  "publisher": "unsloth",
+  "path": "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q2_K_XL.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-27b@q3_k_xl",
+  "displayName": "Qwen3.8 27B UD",
+  "publisher": "unsloth",
+  "path": "unsloth/Qwen3.8-27B-GGUF/Qwen3.8-27B-UD-Q3_K_XL.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.5-9b",
+  "displayName": "Qwen3.5 9B",
+  "publisher": "lmstudio-community",
+  "path": "lmstudio-community/Qwen3.5-9B-GGUF/Qwen3.5-9B-Q8_0.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.6-35b-a3b",
+  "displayName": "Qwen3.6 35B A3B",
+  "publisher": "lmstudio-community",
+  "path": "lmstudio-community/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-Q4_K_M.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-9b-abliterated-25",
+  "displayName": "Qwen3.8 9B Abliterated 25",
+  "publisher": "MegaPanchamZ",
+  "path": "MegaPanchamZ/Qwen3.8-9B-abliterated-25-GGUF/Qwen3.8-9B-abliterated-25.Q4_K_M.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-27b-uncensored-hauhaucs-aggressive-mtp",
+  "displayName": "Qwen3.8 27B Uncensored HauhauCS Aggressive Q2 K P",
+  "publisher": "HauhauCS",
+  "path": "HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-Q2_K_P.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.8-9b-heretic-uncensored-nvfp4",
+  "displayName": "Qwen3.8 9B Distill Heretic Nvfp4",
+  "publisher": "Noobito45",
+  "path": "Noobito45/Qwen3.8-9B-heretic-uncensored-NVFP4-GGUF/Qwen3.8-9B-distill-heretic_nvfp4_q4_k_m.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.6-27b-uncensored-hauhaucs-aggressive",
+  "displayName": "Qwen3.6 27B Uncensored HauhauCS Aggressive Q2 K P",
+  "publisher": "HauhauCS",
+  "path": "HauhauCS/Qwen3.6-27B-Uncensored-HauhauCS-Aggressive/Qwen3.6-27B-Uncensored-HauhauCS-Aggressive-Q2_K_P.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "qwen3.5-9b-uncensored-hauhaucs-aggressive",
+  "displayName": "Qwen3.5 9B Uncensored HauhauCS Aggressive",
+  "publisher": "HauhauCS",
+  "path": "HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf"
+ },
+ {
+  "type": "embedding",
+  "modelKey": "text-embedding-nomic-embed-text-v1.5",
+  "displayName": "Nomic Embed Text v1.5",
+  "publisher": "nomic-ai",
+  "path": "nomic-ai/nomic-embed-text-v1.5-GGUF/nomic-embed-text-v1.5.Q4_K_M.gguf"
+ },
+ {
+  "type": "llm",
+  "modelKey": "gemma-4-12b-it-qat",
+  "displayName": "Gemma 4 12B Instruct QAT",
+  "publisher": "google",
+  "path": "google/gemma-4-12B-it-qat-q4_0-gguf/gemma-4-12b-it-qat-q4_0.gguf"
+ }
+]

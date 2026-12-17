@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Run output (benchmark workspaces, logs); summaries worth keeping are copied to docs/
+runs/
+
+# Secrets: never committed (global rule)
+.env
+*.pem
+*.key
+secret.tfvars
+*.tfstate
+*.tfstate.*
+.claude/worktrees/
+
+# Graphify output (the code graph; rebuilt with `graphify update .`); the decision shims under _decision_graph/ are committed
+graphify-out/

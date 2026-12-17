@@ -1,0 +1,78 @@
+{
+  "uses": [
+    "rust_project::features::issues::issue_grouping::group",
+    "rust_project::domain::issue::{Issue, Severity}"
+  ],
+  "values": [],
+  "goals": [
+    {
+      "id": "g1",
+      "given": "two issues share a signature and have distinct occurrence counts",
+      "steps": [
+        "let mut first = Issue {\n            id: \"A\".to_string(),\n            severity: Severity::Warn,\n            timestamp: None,\n            source: Some(\"src/main.rs\".to_string()),\n            category: Some(\"compile\".to_string()),\n            message: \"unused variable\".to_string(),\n            occurrence_count: 3,\n            first_seen_line: 10,\n            last_seen_line: 20,\n            seen_lines: vec![10, 20],\n        }",
+        "let mut second = Issue {\n            id: \"A\".to_string(),\n            severity: Severity::Warn,\n            timestamp: None,\n            source: Some(\"src/main.rs\".to_string()),\n            category: Some(\"compile\".to_string()),\n            message: \"unused variable\".to_string(),\n            occurrence_count: 5,\n            first_seen_line: 15,\n            last_seen_line: 25,\n            seen_lines: vec![15, 25],\n        }"
+      ],
+      "call": "group(vec![first.clone(), second.clone()])",
+      "expect": [
+        {
+          "actual": "result[0].occurrence_count",
+          "equals": "8usize",
+          "holds": "",
+          "say": "merged occurrence count is the sum of both counts",
+          "msg": "expected merged occurrence_count to be 3 + 5 = 8"
+        }
+      ]
+    },
+    {
+      "id": "g2",
+      "given": "two issues share a signature with overlapping and unsorted seen lines",
+      "steps": [
+        "let mut first = Issue {\n            id: \"B\".to_string(),\n            severity: Severity::Error,\n            timestamp: None,\n            source: Some(\"src/lib.rs\".to_string()),\n            category: Some(\"runtime\".to_string()),\n            message: \"panic in handler\".to_string(),\n            occurrence_count: 1,\n            first_seen_line: 5,\n            last_seen_line: 9,\n            seen_lines: vec![9, 5],\n        }",
+        "let mut second = Issue {\n            id: \"B\".to_string(),\n            severity: Severity::Error,\n            timestamp: None,\n            source: Some(\"src/lib.rs\".to_string()),\n            category: Some(\"runtime\".to_string()),\n            message: \"panic in handler\".to_string(),\n            occurrence_count: 2,\n            first_seen_line: 7,\n            last_seen_line: 12,\n            seen_lines: vec![7, 5],\n        }"
+      ],
+      "call": "group(vec![first.clone(), second.clone()])",
+      "expect": [
+        {
+          "actual": "result[0].seen_lines",
+          "equals": "vec![5usize, 7usize, 9usize, 12usize]",
+          "holds": "",
+          "say": "merged seen lines are sorted ascending with no duplicates",
+          "msg": "expected merged seen_lines to be [5, 7, 9, 12]"
+        },
+        {
+          "actual": "result[0].first_seen_line",
+          "equals": "5usize",
+          "holds": "",
+          "say": "first_seen_line is the first element of merged seen_lines",
+          "msg": "expected first_seen_line to be 5"
+        },
+        {
+          "actual": "result[0].last_seen_line",
+          "equals": "12usize",
+          "holds": "",
+          "say": "last_seen_line is the last element of merged seen_lines",
+          "msg": "expected last_seen_line to be 12"
+        }
+      ]
+    },
+    {
+      "id": "g3",
+      "given": "a list of issues that already contains grouped entries",
+      "steps": [
+        "let mut a = Issue {\n            id: \"C\".to_string(),\n            severity: Severity::Info,\n            timestamp: None,\n            source: Some(\"src/app.rs\".to_string()),\n            category: Some(\"startup\".to_string()),\n            message: \"config loaded\".to_string(),\n            occurrence_count: 1,\n            first_seen_line: 2,\n            last_seen_line: 4,\n            seen_lines: vec![2, 4],\n        }",
+        "let mut b = Issue {\n            id: \"C\".to_string(),\n            severity: Severity::Info,\n            timestamp: None,\n            source: Some(\"src/app.rs\".to_string()),\n            category: Some(\"startup\".to_string()),\n            message: \"config loaded\".to_string(),\n            occurrence_count: 1,\n            first_seen_line: 3,\n            last_seen_line: 5,\n            seen_lines: vec![3, 5],\n        }",
+        "let once = group(vec![a.clone(), b.clone()])"
+      ],
+      "call": "group(once.clone())",
+      "expect": [
+        {
+          "actual": "result == once",
+          "equals": "",
+          "holds": "true",
+          "say": "applying group to an already grouped list yields the same result",
+          "msg": "expected group(group(issues)) to equal group(issues)"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,376 @@
+"""Failure capture (`F-###`), immutable repair contracts, bounded scoped repair, and permanent regression promotion.
+
+Two hard guardrails are enforced in code:
+1. Hard cap on repair retries (`MAX_REPAIR_RETRIES = 2`, clamped to 1..2).
+2. Immutable `F-###` contract: SHA-256 lock over verification command, assertion diff,
+   edge-case trigger, and violated `D-###` rules so repair cannot weaken the gate.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import is_dataclass, replace
+from datetime import datetime, timezone
+from pathlib import Path
+
+from .ast_index import index_workspace, load_ast_anchors, slice_ast_context
+from .slice_decisions import log_decision, query_decisions
+
+FAILURES_FILE = ".locarness/failures.json"
+REGRESSIONS_DIR = ".locarness/edge_regressions"
+MAX_REPAIR_RETRIES = 2
+
+_FAIL_HEADER_RE = re.compile(r"(?m)^(?:FAIL|ERROR):\s+(.+)$")
+_PYTEST_FAIL_RE = re.compile(r"(?m)^FAILED\s+([^\s]+)")
+_ASSERT_LINE_RE = re.compile(r"(?m)^(AssertionError:.*|E\s+assert .*|assertion `.*` failed.*|left:.*|right:.*)$")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def load_failures(ws: Path) -> list[dict]:
+    p = ws / FAILURES_FILE
+    if not p.is_file():
+        return []
+    try:
+        data = json.loads(p.read_text())
+        return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def save_failures(ws: Path, records: list[dict]) -> Path:
+    p = ws / FAILURES_FILE
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(records, indent=2) + "\n")
+    return p
+
+
+def get_failure(ws: Path, failure_id: str) -> dict | None:
+    fid = failure_id.strip().upper()
+    return next((r for r in load_failures(ws) if r.get("id") == fid), None)
+
+
+def contract_hash(verification_cmd: str, assertion_diff: str, edge_case: str, violated_decisions: list[str]) -> str:
+    """Deterministic SHA-256 hash locking the immutable `F-###` repair contract."""
+    payload = json.dumps({
+        "verification_cmd": verification_cmd.strip(),
+        "assertion_diff": assertion_diff.strip(),
+        "edge_case": edge_case.strip(),
+        "violated_decisions": sorted(set(violated_decisions)),
+    }, sort_keys=True)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def extract_assertion_diff(output: str) -> tuple[str, str]:
+    """Parse failing test name and concise expected-vs-actual assertion diff from test/compiler output."""
+    test_name = ""
+    if m := _FAIL_HEADER_RE.search(output):
+        test_name = m.group(1).strip()
+    elif m := _PYTEST_FAIL_RE.search(output):
+        test_name = m.group(1).strip()
+    assert_lines = [m.group(1).strip() for m in _ASSERT_LINE_RE.finditer(output)]
+    if assert_lines:
+        diff = "\n".join(assert_lines[:8])
+    else:
+        tail = [ln for ln in output.strip().splitlines() if ln.strip()][-10:]
+        diff = "\n".join(tail)
+    return test_name, diff[:2000]
+
+
+def _resolve_touched_anchors(ws: Path, touched_files: list[str], explicit_anchors: list[str] | None) -> list[str]:
+    if explicit_anchors:
+        return [a.strip() for a in explicit_anchors if a.strip()]
+    idx = load_ast_anchors(ws) or index_workspace(ws)
+    anchors: list[str] = []
+    for f in touched_files:
+        clean = f.strip().lstrip("./")
+        syms = [s["anchor"] for s in idx.get("symbols", []) if s["file"] == clean]
+        if syms:
+            anchors.extend(syms[:12])
+        else:
+            anchors.append(f"file:{clean}")
+    return anchors
+
+
+def _violated_decisions(ws: Path, touched_files: list[str], explicit: list[str] | None) -> list[str]:
+    found = list(explicit or [])
+    for f in touched_files:
+        res = query_decisions(ws, file=f)
+        for d in res.get("decisions", []):
+            did = d.get("id", "")
+            if did and did not in found:
+                found.append(did)
+    return found
+
+
+def capture_failure(
+    ws: Path,
+    *,
+    slice_title: str,
+    touched_files: list[str],
+    verification_cmd: str,
+    test_output: str,
+    edge_case: str = "",
+    anchors: list[str] | None = None,
+    violated_decisions: list[str] | None = None,
+    max_retries: int = MAX_REPAIR_RETRIES,
+    model_info: dict | None = None,
+    initial_diff: str = "",
+) -> dict:
+    """Capture a compact `F-###` failure artifact with an immutable contract hash and bounded retry cap."""
+    records = load_failures(ws)
+    fid = f"F-{len(records) + 1:03d}"
+    capped = max(1, min(int(max_retries), MAX_REPAIR_RETRIES))
+    failing_test, diff = extract_assertion_diff(test_output)
+    resolved_anchors = _resolve_touched_anchors(ws, touched_files, anchors)
+    violated = _violated_decisions(ws, touched_files, violated_decisions)
+    edge = edge_case.strip() or failing_test or slice_title
+    chash = contract_hash(verification_cmd, diff, edge, violated)
+    attempts = []
+    if initial_diff or test_output:
+        attempts.append({
+            "attempt": 0,
+            "diff": initial_diff[:4000],
+            "error": test_output.strip()[-2500:],
+            "passed": False,
+            "at": _now(),
+        })
+    rec = {
+        "id": fid,
+        "slice_title": slice_title.strip(),
+        "touched_files": list(touched_files),
+        "anchors": resolved_anchors,
+        "failing_test": failing_test,
+        "assertion_diff": diff,
+        "violated_decisions": violated,
+        "edge_case": edge,
+        "verification_cmd": verification_cmd.strip(),
+        "contract_hash": chash,
+        "max_retries": capped,
+        "retries_used": 0,
+        "attempts": attempts,
+        "model_info": model_info or {},
+        "status": "open",
+        "created_at": _now(),
+    }
+    records.append(rec)
+    save_failures(ws, records)
+    return rec
+
+
+def check_repair_guardrails(record: dict, *, verification_cmd: str | None = None) -> tuple[bool, str]:
+    """Enforce both hard guardrails: retry cap and immutable `F-###` contract."""
+    expected_hash = contract_hash(
+        verification_cmd if verification_cmd is not None else record["verification_cmd"],
+        record["assertion_diff"],
+        record["edge_case"],
+        record["violated_decisions"],
+    )
+    if expected_hash != record["contract_hash"]:
+        return False, f"{record['id']} contract mutation refused: verification gate and assertions are immutable during repair"
+    if int(record.get("retries_used", 0)) >= int(record.get("max_retries", MAX_REPAIR_RETRIES)):
+        return False, f"{record['id']} reached hard repair retry cap ({record['retries_used']}/{record['max_retries']}); escalate"
+    return True, "ok"
+
+
+def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output: str, passed: bool, verification_cmd: str | None = None) -> dict:
+    """Record one bounded repair attempt against `F-###`, enforcing both guardrails."""
+    records = load_failures(ws)
+    fid = failure_id.strip().upper()
+    rec = next((r for r in records if r["id"] == fid), None)
+    if rec is None:
+        raise ValueError(f"unknown failure id: {failure_id!r}")
+    ok, reason = check_repair_guardrails(rec, verification_cmd=verification_cmd)
+    if not ok:
+        raise RuntimeError(reason)
+    rec["retries_used"] = int(rec.get("retries_used", 0)) + 1
+    rec["attempts"].append({
+        "attempt": rec["retries_used"],
+        "diff": diff[:4000],
+        "error": error_output.strip()[-2500:],
+        "passed": bool(passed),
+        "at": _now(),
+    })
+    if passed:
+        rec["status"] = "repaired"
+    elif rec["retries_used"] >= rec["max_retries"]:
+        rec["status"] = "cap_reached"
+    save_failures(ws, records)
+    return rec
+
+
+def build_repair_brief(ws: Path, record: dict) -> str:
+    """Construct a focused scoped-repair brief containing ONLY failing AST slices + immutable `F-###` contract."""
+    ctx = slice_ast_context(ws, record.get("anchors") or record.get("touched_files", []), hops=1, max_chars=8000)
+    parts = [
+        f"SCOPED REPAIR FOR {record['id']} ({record['slice_title']})",
+        f"Edge case: {record['edge_case']}",
+        f"Immutable verification gate: `{record['verification_cmd']}`",
+        f"Violated decisions: {', '.join(record['violated_decisions']) or '(none)'}",
+        "Failing assertion diff:\n" + record["assertion_diff"],
+    ]
+    if ctx["snippets"]:
+        parts.append("Target AST slice:\n" + "\n\n".join(f"### {s['anchor']} ({s['lines']})\n```\n{s['code']}\n```" for s in ctx["snippets"]))
+    if ctx["callers_1hop"]:
+        parts.append("1-hop callers:\n" + "\n".join(f"- {c}" for c in ctx["callers_1hop"][:10]))
+    if ctx["callees_1hop"]:
+        parts.append("1-hop callees:\n" + "\n".join(f"- {c}" for c in ctx["callees_1hop"][:10]))
+    return "\n\n".join(parts)
+
+
+def promote_regression(
+    ws: Path,
+    failure_id: str,
+    root_cause: str,
+    *,
+    test_code: str = "",
+    topic: str = "regressions",
+) -> dict:
+    """Promote a repaired `F-###` into a permanent edge-regression test + governing `D-###` decision."""
+    records = load_failures(ws)
+    fid = failure_id.strip().upper()
+    rec = next((r for r in records if r["id"] == fid), None)
+    if rec is None:
+        raise ValueError(f"unknown failure id: {failure_id!r}")
+    if rec.get("status") not in ("repaired", "promoted"):
+        raise RuntimeError(f"{fid} must pass repair verification before promotion (status={rec.get('status')!r})")
+
+    reg_dir = ws / REGRESSIONS_DIR
+    reg_dir.mkdir(parents=True, exist_ok=True)
+    test_path = reg_dir / f"test_{fid.lower().replace('-', '_')}.py"
+    if test_code.strip():
+        test_path.write_text(test_code.rstrip() + "\n")
+    else:
+        body = (
+            f'"""Permanent regression promoted from {fid}: {rec["edge_case"]}"""\n'
+            f"# Verification gate: {rec['verification_cmd']}\n"
+            f"# Root cause: {root_cause.strip()}\n"
+            f"# Anchors: {', '.join(rec.get('anchors', []))}\n"
+        )
+        test_path.write_text(body)
+
+    touches = list(dict.fromkeys([f"file:{f}" for f in rec.get("touched_files", [])] + list(rec.get("anchors", [])[:6])))
+    dec = log_decision(
+        ws,
+        title=f"Prevent regression {fid}: {rec['edge_case'][:80]}",
+        body=f"Root cause: {root_cause.strip()}\nFailing assertion: {rec['assertion_diff'][:400]}\nGate: `{rec['verification_cmd']}`",
+        topic=topic,
+        touches=touches,
+    )
+    dec_id = dec.get("id") or dec.get("decision_id", "")
+    rec["status"] = "promoted"
+    rec["promoted_decision"] = dec_id
+    rec["promoted_test"] = str(test_path.relative_to(ws))
+    save_failures(ws, records)
+    return {"ok": True, "failure_id": fid, "decision_id": dec_id, "anchor": dec.get("anchor", ""), "regression_test": rec["promoted_test"]}
+
+
+from .repair_adapt import (
+    adapt_repair_config,
+    build_checkpoint_resume_note,
+    checkpoint_workspace_diff,
+    detect_loop_collapse,
+)
+
+
+def run_slice_repair(
+    ws: Path,
+    store,
+    model,
+    rc,
+    slice_def: dict,
+    failed_out,
+    chosen_coder: str,
+    *,
+    run_fn,
+    escalate_fn,
+    max_retries: int = MAX_REPAIR_RETRIES,
+) -> dict:
+    """Capture `F-###`, run bounded AST-scoped repair (1..2 tries, immutable contract), promote or escalate."""
+    step_rows = store.run_steps(failed_out.run_id) if getattr(failed_out, "run_id", None) else []
+    step_results = [str(r["result"] or "") for r in step_rows]
+    if failed_out.last_test:
+        step_results.append(str(failed_out.last_test))
+    inv_steps = sum(1 for r in step_rows if not r["valid"])
+    loop_info = detect_loop_collapse(step_rows, step_results)
+    repair_rc, adapted = adapt_repair_config(rc, step_results, invalid_steps=inv_steps, step_rows=step_rows)
+    if is_dataclass(repair_rc) and not isinstance(repair_rc, type) and hasattr(repair_rc, "accept_must_fail"):
+        repair_rc = replace(repair_rc, accept_must_fail=False)
+    repair_hooks = ["prove", "minimap"] if (ws / "tests_proof").is_dir() else ["minimap"]
+    resume_note = build_checkpoint_resume_note(ws, loop_info)
+
+    rec = capture_failure(
+        ws,
+        slice_title=slice_def["title"],
+        touched_files=list(slice_def["write_roots"]),
+        verification_cmd=slice_def["accept_cmd"],
+        test_output=failed_out.last_test or str(failed_out.report.get("summary") or failed_out.end_reason),
+        max_retries=max_retries,
+        model_info={"coder": chosen_coder, "context_tokens": getattr(rc, "context_tokens", None), "adapted": adapted},
+    )
+    fid = rec["id"]
+    last_out = failed_out
+    for attempt_no in range(1, rec["max_retries"] + 1):
+        brief = build_repair_brief(ws, rec) + resume_note
+        item_id = store.add_item(
+            f"Repair {fid} (try {attempt_no}): {slice_def['title']}",
+            brief,
+            primary="slice",
+            accept=slice_def["accept_cmd"],
+            budget=max(8, getattr(rc, "budget", 12)),
+            author="user",
+            hooks=repair_hooks,
+        )
+        store.set_status(item_id, "approved", note=f"scoped repair {fid} try {attempt_no}")
+        last_out = run_fn(store, model, item_id, ws, repair_rc, project=ws)
+        passed = last_out.end_reason == "accepted"
+        rec = record_repair_attempt(
+            ws, fid, diff="", error_output=last_out.last_test or last_out.end_reason,
+            passed=passed, verification_cmd=slice_def["accept_cmd"],
+        )
+        if passed:
+            promo = promote_regression(ws, fid, root_cause=f"Fixed in scoped repair attempt {attempt_no}")
+            return {"repaired": True, "failure_id": fid, "outcome": last_out, "promotion": promo, "adapted": adapted}
+    esc = escalate_fn(ws, fid)
+    return {"repaired": False, "failure_id": fid, "outcome": last_out, "escalation": esc, "adapted": adapted}
+
+
+def post_slice_phase2(
+    ws: Path,
+    store,
+    model,
+    rc,
+    slice_def: dict,
+    out,
+    chosen_coder: str,
+    *,
+    run_fn,
+    escalate_fn,
+    max_retries: int = MAX_REPAIR_RETRIES,
+) -> dict | None:
+    """Unified MCP post-slice Phase 2 routine: repair failed slices, or auto-run edge_audit on accepted Python slices."""
+    if out.end_reason != "accepted":
+        return run_slice_repair(ws, store, model, rc, slice_def, out, chosen_coder, run_fn=run_fn, escalate_fn=escalate_fn, max_retries=max_retries)
+    py_roots = [r for r in slice_def.get("write_roots", []) if r.endswith(".py") or (ws / r).is_dir()]
+    if not py_roots or not hasattr(model, "complete"):
+        return None
+    from types import SimpleNamespace
+    from .edge_audit import cleanup_edge_audit, run_edge_audit
+
+    try:
+        edge = run_edge_audit(ws, model, slice_def.get("goal", ""), list(slice_def["write_roots"]), slice_def["accept_cmd"])
+    except Exception:
+        return None
+    if edge.get("status") != "failed":
+        return None
+    failed_out = SimpleNamespace(end_reason="edge_audit_failed", last_test=edge["output"], report={}, files_changed=out.files_changed)
+    edge_slice = {**slice_def, "accept_cmd": edge["verify_cmd"]}
+    try:
+        rep = run_slice_repair(ws, store, model, rc, edge_slice, failed_out, chosen_coder, run_fn=run_fn, escalate_fn=escalate_fn, max_retries=max_retries)
+    finally:
+        cleanup_edge_audit(ws)
+    rep["edge_audit"] = {"status": "failed", "cases": edge.get("cases", [])}
+    return rep

@@ -1,0 +1,137 @@
+{
+  "uses": [
+    "rust_project::domain::issue::{Issue, Severity}",
+    "rust_project::domain::profile::ParserKind",
+    "rust_project::features::issues::extractor::{extract, issue_from_line}",
+    "rust_project::features::viewer::ViewerState"
+  ],
+  "values": [
+    {
+      "name": "min_sev",
+      "type": "Severity",
+      "expr": "Severity::Warn"
+    }
+  ],
+  "goals": [
+    {
+      "id": "g1",
+      "given": "a viewer with two qualifying lines and a plain parser",
+      "steps": [
+        "let mut v = ViewerState::new();",
+        "v.open_text(\"t\", \"WARN something\\nERROR boom\\n\");"
+      ],
+      "call": "extract(&v, ParserKind::PlainText, min_sev)",
+      "expect": [
+        {
+          "actual": "result.len()",
+          "equals": "2",
+          "say": "one issue per qualifying line",
+          "msg": "expected two issues for the two lines at or above the minimum severity"
+        },
+        {
+          "actual": "result[0].id",
+          "equals": "\"L1\"",
+          "say": "the first issue id is L1",
+          "msg": "issue id should be L{n}"
+        },
+        {
+          "actual": "result[0].occurrence_count",
+          "equals": "1",
+          "say": "each issue has occurrence count 1",
+          "msg": "occurrence_count must be 1"
+        },
+        {
+          "actual": "result[0].first_seen_line",
+          "equals": "1",
+          "say": "first seen line is the line number",
+          "msg": "first_seen_line should equal n"
+        },
+        {
+          "actual": "result[0].last_seen_line",
+          "equals": "1",
+          "say": "last seen line equals first for a single occurrence",
+          "msg": "last_seen_line should equal first for one line"
+        },
+        {
+          "actual": "result[0].seen_lines",
+          "equals": "vec![1]",
+          "say": "seen lines contains the line number",
+          "msg": "seen_lines must be [n]"
+        }
+      ]
+    },
+    {
+      "id": "g2",
+      "given": "a snapshot of a log with one qualifying line and an async job",
+      "steps": [
+        "let mut v = ViewerState::new();",
+        "v.open_text(\"t\", \"WARN something\\n\");",
+        "let snap = v.snapshot();",
+        "let job = spawn(snap, ParserKind::PlainText, min_sev);"
+      ],
+      "call": "job.poll()",
+      "expect": [
+        {
+          "actual": "result.is_some()",
+          "equals": "true",
+          "say": "the job yields a result",
+          "msg": "expected the async extract job to produce issues"
+        },
+        {
+          "actual": "result.unwrap().len()",
+          "equals": "1",
+          "say": "one issue is produced for the single qualifying line",
+          "msg": "expected one issue from the snapshot text"
+        }
+      ]
+    },
+    {
+      "id": "g3",
+      "given": "a viewer with a stack frame line under the JavaStack parser",
+      "steps": [
+        "let mut v = ViewerState::new();",
+        "v.open_text(\"t\", \"at com.example.Foo.bar(Foo.java:10)\\n\");"
+      ],
+      "call": "extract(&v, ParserKind::JavaStack, min_sev)",
+      "expect": [
+        {
+          "actual": "result.len()",
+          "equals": "0",
+          "say": "a line the parser marks as a stack frame is not an issue",
+          "msg": "expected no issues for a JavaStack stack-frame line"
+        }
+      ]
+    },
+    {
+      "id": "g4",
+      "given": "an empty line under any parser",
+      "steps": [],
+      "call": "issue_from_line(ParserKind::PlainText, 1, \"\", min_sev)",
+      "expect": [
+        {
+          "actual": "result.is_none()",
+          "equals": "true",
+          "say": "an empty line yields no issue",
+          "msg": "expected None for an empty line"
+        }
+      ]
+    },
+    {
+      "id": "g5",
+      "given": "a viewer with a Caused by: line under the JavaStack parser",
+      "steps": [
+        "let mut v = ViewerState::new();",
+        "v.open_text(\"t\", \"Caused by: java.lang.RuntimeException: boom\\n\");"
+      ],
+      "call": "extract(&v, ParserKind::JavaStack, min_sev)",
+      "expect": [
+        {
+          "actual": "result.len()",
+          "equals": "1",
+          "say": "a Caused by: line remains an issue",
+          "msg": "expected one issue for the Caused by: line"
+        }
+      ]
+    }
+  ]
+}

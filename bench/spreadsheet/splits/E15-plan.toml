@@ -1,0 +1,47 @@
+# E15 cut by code (D-203, locarness/slicer.py): the files, the goals, the `visible` names, the first line of each `request`
+# and the fact lines at the end of each `background` are code's. The `request` after its first line and the `background`
+# before the fact lines were written by Qwen3.6-35B-A3B-NVFP4 (D-205, locarness/brief_writer.py), one fresh call per slice, each recorded.
+# THE FIRST FORM'S LIMIT (R-706): code writes no slice acceptance test. Each `visible` below is the hand cut's name for the
+# slice sharing the most goals (else the most files), or the parent's own test when none shares any. `spikes.p0.split
+# --check` runs each slice's visible test red on the start state and green on the reference; it says nothing about the cut (R-708).
+parent = "E15"
+
+[[sub]]
+id = "E15a"
+title = "Absolute references: sheet/tokens.py"
+visible = "test_e15a_tokens.py"
+write_roots = ["sheet/tokens.py"]
+goals = ["test_g4_token_keeps_dollars_other_shapes_still_raise"]
+request = """
+Change only `sheet/tokens.py`.
+Modify the tokenizer in `sheet/tokens.py` to support absolute cell references. When a REF token is generated, the text must preserve any leading `$` characters and only upper-case the column letters (e.g., `$a$1` becomes `$A$1`). The existing regex `_REF` must be updated to match patterns including optional `$` signs before the column letters. If a `$` appears in an invalid position (such as a lone `$`, `$` before more than 3 column letters, or `$` in the row part), raise `SheetSyntaxError`. The token's text field must contain the raw matched string with `$` preserved and letters upper-cased.
+"""
+background = """
+The current `_REF` regex in `sheet/tokens.py` only matches plain references like `A1`. The tokenizer logic at line 70 uses `_REF.fullmatch(word)` to identify REF tokens. To support absolute references, the regex must be expanded to optionally match `$` before the column letters. The code facts state that REF values are made only under `m, _REF.fullmatch(word)`. This slice handles the tokenization and validation of the `$` syntax. The next slice (E15b) will handle parsing these tokens into `Ref` AST nodes with `col_abs` and `row_abs` flags. The `Ref` dataclass in `ast.py` currently lacks these fields, but that is outside this slice's scope. This slice ensures the tokenizer correctly identifies and formats the reference text before parsing.
+
+Where the goals' checked values are made (code facts):
+- Token("REF") values are made at sheet/tokens.py:70, only under `m`, `_REF.fullmatch(word)`.
+"""
+
+[[sub]]
+id = "E15b"
+title = "Absolute references: sheet/ast.py, sheet/parser.py, sheet/sheet.py"
+visible = "test_e15_absolute_refs.py"
+write_roots = ["sheet/ast.py", "sheet/parser.py", "sheet/sheet.py"]
+goals = ["test_g1_three_absolute_shapes", "test_g2_evaluates_like_plain", "test_g3_ref_defaults"]
+request = """
+Change `sheet/ast.py`, `sheet/parser.py` and `sheet/sheet.py`.
+Modify `sheet/ast.py` to add `col_abs` and `row_abs` boolean fields to the `Ref` dataclass, defaulting to `False`. Update `sheet/parser.py` to parse the `$` signs from the REF token text into these new fields. The parser must interpret `$` before column letters as `col_abs=True` and `$` before the row number as `row_abs=True`. Plain references like `A1` must result in `Ref(0, 0, False, False)`.
+"""
+background = """
+The `Ref` class currently only holds `col` and `row`. Adding fields requires updating the constructor call in `sheet/parser.py` at line 107 and 110. The `parse_ref` function in `sheet/refs.py` is kept as is because it returns only two values; the parser must handle the `$` parsing logic itself using the token text. The evaluation code relies on `Ref` instances being created by the parser, so changing the parser's output structure is the correct place to inject the new flags without breaking existing contracts.
+
+Kept contracts (defined outside this slice's write roots, called from inside them):
+- parse_ref: defined in sheet/refs.py · used by: sheet/sheet.py (5), sheet/parser.py (3), tests/test_e06_refs.py (3) · returns 2 values; keep it
+- ref_name: defined in sheet/refs.py · used by: sheet/sheet.py (4), tests/test_e06_refs.py (2)
+- evaluate: defined in sheet/evaluate.py · used by: sheet/evaluate.py (9), sheet/calc.py (2), sheet/sheet.py (2)
+- format_value: defined in sheet/format.py · used by: tests/test_e05_format.py (4), sheet/evaluate.py (3), sheet/sheet.py (2)
+Where the goals' checked values are made (code facts):
+- Ref values are made at sheet/parser.py:107, only under `tok.kind == 'REF'`.
+- Ref values are made at sheet/parser.py:110, only under `tok.kind == 'REF'`, `self.accept('COLON')`.
+"""
