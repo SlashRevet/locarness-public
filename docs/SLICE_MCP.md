@@ -77,7 +77,13 @@ escalation = "same"
 load_args = ["load", "qwen3.8-27b@q3_k_xl", "-c", "16384", "--parallel", "1", "--gpu", "max", "--identifier", "locarness", "-y"]
 ```
 
-## Notes
-- **Structured failure diagnosis:** When a slice does not reach `accepted`, `run_slices` rolls back the workspace and returns a `diagnosis` object (`regression`, `harness_error`, `stalled_on_assertion`, `budget_exhausted`, or `blocked_other`) with evidence and a hint so the planner knows whether to fix the build, split the slice, or verify its spec assumptions against real inputs.
-- **Bionic 60s MCP timeout:** Use `slice_num=1`, `slice_num=2`, … so each slice completes under 60s. If a heavy slice still crosses 60s, Locarness finishes in the background, reloads the planner, and sends a `notify-send` desktop popup when ready.
-- **Worktrees:** `run_slices` currently operates directly in the target workspace (make a clean git commit or work on a branch before running a wave).
+## Notes & Known LM Studio Bionic Catches
+
+A battle-tested 100% local single-GPU setup (e.g., 16 GB VRAM running a 128K MoE planner in Bionic + a 16K dense coder in Locarness):
+
+1. **`"env": {}` is mandatory in `ng-mcp.json`:** Bionic silently ignores or fails to start stdio MCP servers if `"env": {}` is missing inside `"connection"`.
+2. **Always pass `--quiet` to `uv run`:** Without `--quiet`, `uv` can print status lines to `stdout` and break the stdio JSON-RPC MCP handshake.
+3. **Bionic 60-second timeout & "Model Unavailable" during GPU swap:** Always run slices one at a time (`run_slices(plan_id, slice_num=1)`, then `slice_num=2`, …). While Locarness unloads your planner to free VRAM for the coder, **Bionic will temporarily show the planner as "Unavailable"** (and may time out after 60s). **Do not close or reset the chat** — Locarness finishes the slice in the background, automatically reloads your planner, and sends a `notify-send` desktop popup. Once LM Studio shows **`Ready`** again, just tell Bionic `"The coder is done, continue"` and it picks up right where it stopped!
+4. **Copy exact `model_key` strings from `lms ls`:** Use the exact key shown by `lms ls` (not the UI display name) in `~/.config/locarness/slice.toml`. Locarness automatically runs `lms unload --all` and waits until `lms ps --json` confirms VRAM is free before loading the coder (preventing OOM race conditions).
+5. **Same model for planner & coder?** Omit `[planner]` in `slice.toml` — Locarness is stateless (fresh prompt every step), so it reuses your already-loaded model with zero unload/reload delay.
+6. **Structured failure diagnosis & git safety:** When a slice does not reach `accepted`, `run_slices` rolls back the workspace and returns a `diagnosis` object (`regression`, `harness_error`, `stalled_on_assertion`, `budget_exhausted`, or `blocked_other`) with evidence and a hint. Always start on a clean feature branch (`git checkout -b locarness/my-feature`) before running a wave.
