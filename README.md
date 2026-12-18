@@ -47,6 +47,16 @@ flowchart LR
 | **All 13 probe models** *(312 Full Locarness runs)* | — | — | **0** vs **463** | — |
 | **SWE-bench Verified pilot** *(Lite adapter, N=28)* | **10 / 28 (35.7%)** | 9 / 28 (32.1%) | `0` infra errors | **5.76× faster · 11.6× fewer tokens** |
 
+## 3-Way Control Test: Why Thinking Hurts 2-Bit Quants (`Qwen3.8-27B Q2_K_XL`, 9.3 GB)
+
+| Arm (16K Context, Same 2-Bit Weights) | Tasks Fully Right | Hidden Tests Passed | Regressions | Output Tokens | Wall Time |
+|---|---:|---:|---:|---:|---:|
+| **Plain (Think ON)** | 8 / 24 (33.3%) | 80 / 219 (36.5%) | 0 | 861,997 | 167.4m |
+| **Plain (No-Think)** | 9 / 24 (37.5%) | 179 / 219 (81.7%) | **36** | 202,306 | **29.6m** |
+| **Locarness (No-Think)** | **23 / 24 (95.8%)** | **218 / 219 (99.5%)** | **0** | **92,459** | 36.6m |
+
+Turning thinking **OFF** eliminates low-bit quantization overthinking (`36.5% → 81.7%` hidden tests, **5.6× faster**), yet Plain still stops at "mostly right" (`9/24` tasks, `36` regressions). Adding **Locarness** on the exact same No-Think 2-bit model closes the gap to **`218/219` (99.5%)** hidden tests, **`23/24` (95.8%)** tasks, **`0` regressions**, and **9.3× fewer output tokens** than Plain (Think ON).
+
 ## Token Economics & Overhead
 
 | Metric | Measured Number | Why It Matters |
@@ -96,4 +106,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `363077fbbd1a7adb27b453f51cf841ad56ec82ab`.
+Built from private commit `f28a4471367ac91b96059cbab76a713c7d1e6d4e`.

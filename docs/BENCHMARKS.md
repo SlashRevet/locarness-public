@@ -25,7 +25,22 @@ Deterministic (`seed=42`) stratified 30-task subset across all 12 repositories i
 
 ---
 
-## 2. Multi-File Coding Probe Suite (8 Tasks × 3 Rounds = 24 Runs / Arm)
+## 2. 3-Way Control Test: Plain (Think ON) vs Plain (No-Think) vs Locarness (`Qwen3.8-27B Q2_K_XL`)
+
+To isolate whether Locarness's gain on 2-bit models comes merely from disabling thinking or from the harness itself, we ran all three arms on the exact same **9.3 GB `Qwen3.8-27B Q2_K_XL`** model at 16K context:
+
+| Arm (`Qwen3.8-27B Q2_K_XL`, 16K ctx) | Tasks Fully Right | Hidden Tests Passed | Regressions | Output Tokens | Wall Time |
+|---|---:|---:|---:|---:|---:|
+| **Plain (Think ON)** | 8 / 24 (33.3%) | 80 / 219 (36.5%) | 0 | 861,997 | 167.4m |
+| **Plain (No-Think)** | 9 / 24 (37.5%) | 179 / 219 (81.7%) | **36** | 202,306 | **29.6m** |
+| **Locarness (No-Think)** | **23 / 24 (95.8%)** | **218 / 219 (99.5%)** | **0** | **92,459** | 36.6m |
+
+- **Finding 1 (Quantization overthinking):** Turning thinking OFF on a 2-bit model jumps individual hidden-test pass rate from **36.5% → 81.7%** and cuts runtime **5.6×** (consistent with Meta AI/FAIR's *"Quantized Reasoning Models Think They Need to Think Longer, but They Do Not"*).
+- **Finding 2 (The harness closes the last 18%):** Plain (No-Think) stops the instant visible tests turn green — missing 1–2 edge cases on almost every task (`9/24` fully right, `36` regressions). Locarness pushes the exact same No-Think 2-bit model to **`218/219` (99.5%)** hidden tests, **`23/24` (95.8%)** tasks fully right, **`0` regressions**, and **2.2× fewer output tokens** than Plain (No-Think) (**9.3× fewer** than Plain Think ON).
+
+---
+
+## 3. Multi-File Coding Probe Suite (8 Tasks × 3 Rounds = 24 Runs / Arm)
 
 Every item is scored post-run inside Docker against private hidden tests (`tests_hidden/`) and the full prior-task regression suite. An item counts as **PASS** only when Locarness accepts it, **100% of hidden tests pass**, and **0 regressions** are introduced.
 
