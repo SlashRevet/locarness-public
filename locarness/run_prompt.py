@@ -18,6 +18,7 @@ from pathlib import Path
 from .actions import Action, describe
 from .blocks import one_liner
 from .fileview import LAST_RESORT_FILES, FileView
+from .refbook import ref_toc
 from .reply_forms import JSON_CLOSING, JSON_RULE
 from .run_types import ACTIONS, RunConfig, StepView
 from .sandbox import clip
@@ -59,7 +60,18 @@ class PromptBuilder:
                  system: str = SYSTEM, view: FileView | None = None, closing: str = JSON_CLOSING):
         self.store, self.item_id, self.item, self.plan, self.cfg, self.ws, self.fed = store, item_id, item, plan, cfg, ws, fed
         self.system, self.view, self.closing = system, view, closing  # R-668: the closing line is the reply form's
+        self.chars_per_token: float = CHARS_PER_TOKEN
         self.frozen = self._frozen_prefix()
+
+    def calibrate(self, messages: list[dict], actual_prompt_tokens: int) -> None:
+        """Tighten chars_per_token from real server prompt_tokens so dense code/hex doesn't overflow context."""
+        if actual_prompt_tokens <= 0:
+            return
+        total_chars = sum(len(m["content"]) for m in messages)
+        if total_chars <= 0:
+            return
+        measured = (total_chars / actual_prompt_tokens) * 0.95
+        self.chars_per_token = max(1.6, min(self.chars_per_token, measured))
 
     def _frozen_prefix(self) -> str:
         """Spec, binding records of the item's domains, and the item: identical for every step."""
@@ -82,12 +94,15 @@ class PromptBuilder:
             + f"{self.item.body.strip()}\n\n"
             f"Domain: {self.plan['primary_tag']}. Acceptance: `{self.plan['accept_cmd']}` must pass."
         )
+        if toc := ref_toc(self.ws, self.cfg.ref_roots):
+            parts.append(toc)
         return "\n\n".join(parts)
 
-    def history(self, steps: list[StepView], collapse_before: int = 0) -> str:
+    def history(self, steps: list[StepView], collapse_before: int = 0, latest_clip: int | None = None) -> str:
         if not steps:
             return "(none yet)"
         out = []
+        shown_above = self.view.shown_above() if latest_clip is not None else set()
         for s in steps:
             if (line := self.view.collapse(s, s is steps[-1])) is not None:  # VIEW-1: an older read of a file shown whole
                 out.append(line)
@@ -96,7 +111,13 @@ class PromptBuilder:
             if s.n <= collapse_before and s is not steps[-1]:  # OUT-1: older steps shrink to one line; FEED-1-latest: never the latest (its answer is what the model asked for, READ-2, D-056; L3 on RustProject, 2026-10-12)
                 out.append(f"[{s.n}] {s.action or 'INVALID'} {json.dumps(args)[:100]} -> {one_liner(s.result) if s.result else ''}")
             else:
-                out.append(f"[{s.n}] note: {s.note}\n    action: {s.action or 'INVALID'} {json.dumps(args)}\n    result: {s.result}")
+                res = s.result
+                if latest_clip is not None and s is steps[-1]:
+                    if s.action == "read_file" and str(s.args.get("path", "")) in shown_above:
+                        res = "(already shown in Current files above; use read_part for specific lines)"
+                    else:
+                        res = clip(res, latest_clip)
+                out.append(f"[{s.n}] note: {s.note}\n    action: {s.action or 'INVALID'} {json.dumps(args)}\n    result: {res}")
         return "\n\n".join(out)
 
     def files(self, clip_chars: int, max_files: int | None = None) -> str:
@@ -109,21 +130,23 @@ class PromptBuilder:
         """Messages for the next step and their estimated size; trimmed until the output room fits (OUT-1)."""
         limit = self.cfg.context_tokens - self.cfg.output_reserve
         attempts = [  # FEED-1 (D-116): the files are cut before the history is collapsed; the history is what the model did and saw
-            (0, self.cfg.file_clip, None),
-            (0, self.cfg.file_clip // 3, 8),  # FEED-1-files-first: eight ranked files whole, every step still whole (L3 on RustProject)
-            (len(steps) - 3, self.cfg.file_clip, None),
-            (len(steps) - 3, self.cfg.file_clip // 3, 8),
-            (len(steps), self.cfg.file_clip // 3, 8),
-            (len(steps), 1500, LAST_RESORT_FILES),  # the last resort: D-096 cuts own edits back only here (R-558)
+            (0, self.cfg.file_clip, None, None),
+            (0, self.cfg.file_clip // 3, 8, None),  # FEED-1-files-first: eight ranked files whole, every step still whole (L3 on RustProject)
+            (len(steps) - 3, self.cfg.file_clip, None, None),
+            (len(steps) - 3, self.cfg.file_clip // 3, 8, None),
+            (len(steps), self.cfg.file_clip // 3, 8, None),
+            (len(steps), 1500, LAST_RESORT_FILES, None),  # the last resort: D-096 cuts own edits back only here (R-558)
+            (len(steps), 800, 1, None),  # emergency trim for tight 16K contexts on dense code
+            (len(steps), 800, 1, 1200),  # final overflow guard: dedupe/clip latest huge read_file instead of aborting
         ]
         notice_text = ("# Notices from the harness\n" + "\n".join(f"- {n}" for n in notices) + "\n\n") if notices else ""
-        for collapse, file_clip, max_files in attempts:
-            history = f"# Steps so far\n{self.history(steps, collapse)}\n\n"
+        for collapse, file_clip, max_files, latest_clip in attempts:
+            history = f"# Steps so far\n{self.history(steps, collapse, latest_clip=latest_clip)}\n\n"
             files = f"# Current files\n{self.files(file_clip, max_files)}\n\n"
             body = files + history + notice_text if self.cfg.files_first else history + notice_text + files  # D-106
             user = f"{self.frozen}\n\n{body}{tail}{self.closing}"  # CLOSING-form: R-668
             messages = [{"role": "system", "content": self.system}, {"role": "user", "content": user}]
-            est = int(sum(len(m["content"]) for m in messages) / CHARS_PER_TOKEN)
+            est = int(sum(len(m["content"]) for m in messages) / self.chars_per_token)
             if est <= limit:
                 return messages, est
         return messages, est

@@ -15,6 +15,7 @@ from pathlib import Path
 from .editcheck import apply_edit, missing_methods, refusal
 from .editplace import closest_place, named_places
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
+from .refbook import read_ref
 from .run_types import EDITS, RunRefused, StepView
 from .sandbox import clip, run_in_sandbox
 from .testhistory import newly_red
@@ -131,6 +132,10 @@ class RunActions:
             return refused, None
         if name == "read_file":
             return self._read(args["path"]), None
+        if name == "grep":
+            return self._grep(args["pattern"], args.get("path", "")), None
+        if name == "read_ref":
+            return read_ref(self.ws, self.cfg.ref_roots, args.get("query", "")), None
         if name in EDITS:
             return self._edit(name, args, step_id)
         if name == "run_tests":
@@ -160,6 +165,10 @@ class RunActions:
         if refused := self.hooks.refusal(name, rel):
             return refused, None
         before = read_text(p) if p.is_file() else None
+        if name == "write_file" and self.cfg.forbid_large_rewrite_lines > 0 and before is not None:
+            n_lines = before.count("\n") + 1
+            if n_lines >= self.cfg.forbid_large_rewrite_lines:
+                return f"not applied: `{rel}` already exists ({n_lines} lines). Do NOT rewrite large files with `write_file`; use `read_part` around the failing line and fix surgically with `replace`.", None
         if noop := noop_answer(name, args, before, self.steps[-1].note):  # not an edit: no circle, no LOOP-2 count (D-054)
             return self._noop(noop, name, args, step_id) + self._places(name, args, before, step_id, noop=True), None
         self.own_writes.add(rel)
@@ -231,6 +240,38 @@ class RunActions:
         """read_file: the path check here, the answer from the file view (VIEW-1, D-072)."""
         p = self._path(rel, write=False)
         return p if isinstance(p, str) else self.view.read(rel, p)
+
+    def _grep(self, pattern: str, path: str = "", limit: int = 15) -> str:
+        """Bounded cross-file substring search inside the workspace (max `limit` hits, skips build/vcs dirs)."""
+        pat = (pattern or "").strip()
+        if not pat:
+            return "grep: empty pattern"
+        base = self._path(path.strip() or ".", write=False)
+        if isinstance(base, str):
+            return base
+        skip = {".git", ".locarness", "build", "__pycache__", "node_modules", ".venv"}
+        files = [base] if base.is_file() else sorted(
+            f for f in base.rglob("*") if f.is_file() and not any(part in skip for part in f.relative_to(self.ws).parts)
+        )
+        hits: list[str] = []
+        total = 0
+        for f in files:
+            try:
+                raw = f.read_bytes()
+                if b"\x00" in raw[:1024]:
+                    continue
+                rel = str(f.relative_to(self.ws))
+                for idx, line in enumerate(raw.decode("utf-8", errors="replace").splitlines(), 1):
+                    if pat in line:
+                        total += 1
+                        if len(hits) < limit:
+                            hits.append(f"{rel}:{idx}: {line.strip()[:120]}")
+            except OSError:
+                continue
+        if not hits:
+            return f"grep: 0 matches for {pat!r} under {path or '.'}"
+        tail = f"\n... ({total} total matches; showing first {limit})" if total > limit else ""
+        return "\n".join(hits) + tail
 
     def _after_edit(self, step_id: str) -> str:
         """LOOP-1 and LOOP-2 notices; LOOP-2b (D-090) runs the tests at LOOP-2's threshold instead."""

@@ -57,6 +57,38 @@ def _format_attempts(attempts: list[dict]) -> str:
     return "\n\n".join(blocks)
 
 
+def _fallback_source_blocks(ws: Path, record: dict, max_chars: int) -> str:
+    """Include live or snapshotted target file contents when AST slicing finds no symbols (e.g. C/TS/new files)."""
+    snaps = dict(record.get("file_snapshots") or {})
+    root = ws.resolve()
+    for rel in record.get("touched_files") or []:
+        clean = rel.strip().lstrip("./")
+        if clean in snaps:
+            continue
+        p = (root / clean).resolve()
+        try:
+            p.relative_to(root)
+        except ValueError:
+            continue
+        if p.is_file():
+            try:
+                snaps[clean] = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                pass
+    if not snaps:
+        return "_No matching AST symbols or source snapshots found; request specific file/line ranges if needed._"
+    blocks: list[str] = []
+    used = 0
+    for rel, text in snaps.items():
+        budget = max_chars - used
+        if budget <= 200:
+            break
+        snippet = text if len(text) <= budget else text[:budget] + f"\n/* ... truncated {len(text) - budget} chars ... */"
+        blocks.append(f"### `{rel}` (snapshot)\n```\n{snippet}\n```")
+        used += len(snippet)
+    return "\n\n".join(blocks)
+
+
 def render_escalation_md(ws: Path, record: dict, *, max_ast_chars: int = 10000) -> str:
     """Render the self-contained `escalation_F-###.md` markdown prompt for a cloud model."""
     fid = record["id"]
@@ -65,10 +97,12 @@ def render_escalation_md(ws: Path, record: dict, *, max_ast_chars: int = 10000) 
     ast_blocks = "\n\n".join(
         f"### `{s['anchor']}` ({s['lines']})\n```\n{s['code']}\n```"
         for s in ctx["snippets"]
-    ) or "_No matching AST symbols found; request specific file/line ranges if needed._"
+    ) or _fallback_source_blocks(ws, record, max_ast_chars)
     callers = "\n".join(f"- `{c}`" for c in ctx["callers_1hop"]) or "- `(none)`"
     callees = "\n".join(f"- `{c}`" for c in ctx["callees_1hop"]) or "- `(none)`"
     allowed_roots = ", ".join(f"`{f}`" for f in record.get("touched_files", [])) or "`(see anchors)`"
+    orig_goal = (record.get("original_goal") or "").strip()
+    goal_section = f"\n- **Original slice specification:**\n```\n{orig_goal[:14000]}\n```\n" if orig_goal else ""
 
     return f"""# Cloud Escalation Bundle — {fid}
 
@@ -83,10 +117,10 @@ def render_escalation_md(ws: Path, record: dict, *, max_ast_chars: int = 10000) 
 - **Allowed write roots:** {allowed_roots}
 - **Active AST anchors:** {", ".join(f"`{a}`" for a in record.get("anchors", [])) or "(none)"}
 - **Violated `D-###` decisions:**
-{chr(10).join(dec_lines) if dec_lines else "- `(none)`"}
+{chr(10).join(dec_lines) if dec_lines else "- `(none)`"}{goal_section}
 
-## 3. Exact AST Slice (Target Anchors + 1-Hop Signatures Only)
-_Only the target functions/structs under the active AST anchors and 1-hop caller/callee signatures are included. Do not assume unseen file contents; ask explicitly if another file is required._
+## 3. Exact AST Slice / Target Source (Target Anchors + 1-Hop Signatures Only)
+_Only the target functions/structs under the active AST anchors (or the latest local draft snapshot for non-AST files) and 1-hop caller/callee signatures are included. Do not assume unseen file contents; ask explicitly if another file is required._
 
 {ast_blocks}
 
@@ -108,11 +142,11 @@ _Only the target functions/structs under the active AST anchors and 1-hop caller
 ```
 
 ## 6. Strict Output Format Instruction
-Reply **ONLY** with one of the following (no extra prose):
+Reply **ONLY** with one of the following (no extra prose, and **do NOT** return a generic policy checklist):
 1. A **unified diff** (` ```diff `) modifying ONLY the allowed write roots / active AST anchors above so the immutable verification gate passes, **OR**
-2. A **`write_roots` JSON** object (` ```json `) of the form:
+2. A **`write_roots` JSON** object (` ```json `) with concrete `patches` or exact line-by-line fixes:
 ```json
-{{"anchors": ["sym:..."], "root_cause": "one-line root cause", "advice_for_local_llm": "concise surgical fix instruction", "patches": [{{"file": "path", "old": "exact snippet", "new": "replacement"}}]}}
+{{"anchors": ["sym:..."], "root_cause": "one-line root cause", "advice_for_local_llm": "exact line-by-line surgical fix instructions", "patches": [{{"file": "path", "old": "exact snippet", "new": "replacement"}}]}}
 ```
 """
 

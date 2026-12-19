@@ -24,6 +24,7 @@ MAX_REPAIR_RETRIES = 2
 _FAIL_HEADER_RE = re.compile(r"(?m)^(?:FAIL|ERROR):\s+(.+)$")
 _PYTEST_FAIL_RE = re.compile(r"(?m)^FAILED\s+([^\s]+)")
 _ASSERT_LINE_RE = re.compile(r"(?m)^(AssertionError:.*|E\s+assert .*|assertion `.*` failed.*|left:.*|right:.*)$")
+_COMPILER_ERR_RE = re.compile(r"(?m)^.*(?:error:|error\[E\d+\]|undefined reference).*$")
 
 
 def _now() -> str:
@@ -75,8 +76,12 @@ def extract_assertion_diff(output: str) -> tuple[str, str]:
     if assert_lines:
         diff = "\n".join(assert_lines[:8])
     else:
-        tail = [ln for ln in output.strip().splitlines() if ln.strip()][-10:]
-        diff = "\n".join(tail)
+        comp_lines = [m.group(0).strip() for m in _COMPILER_ERR_RE.finditer(output)]
+        if comp_lines:
+            diff = "\n".join(comp_lines[:16])
+        else:
+            tail = [ln for ln in output.strip().splitlines() if ln.strip()][-10:]
+            diff = "\n".join(tail)
     return test_name, diff[:2000]
 
 
@@ -106,20 +111,10 @@ def _violated_decisions(ws: Path, touched_files: list[str], explicit: list[str] 
     return found
 
 
-def capture_failure(
-    ws: Path,
-    *,
-    slice_title: str,
-    touched_files: list[str],
-    verification_cmd: str,
-    test_output: str,
-    edge_case: str = "",
-    anchors: list[str] | None = None,
-    violated_decisions: list[str] | None = None,
-    max_retries: int = MAX_REPAIR_RETRIES,
-    model_info: dict | None = None,
-    initial_diff: str = "",
-) -> dict:
+def capture_failure(ws: Path, *, slice_title: str, touched_files: list[str], verification_cmd: str, test_output: str,
+                    edge_case: str = "", anchors: list[str] | None = None, violated_decisions: list[str] | None = None,
+                    max_retries: int = MAX_REPAIR_RETRIES, model_info: dict | None = None, initial_diff: str = "",
+                    original_goal: str = "", file_snapshots: dict[str, str] | None = None) -> dict:
     """Capture a compact `F-###` failure artifact with an immutable contract hash and bounded retry cap."""
     records = load_failures(ws)
     fid = f"F-{len(records) + 1:03d}"
@@ -129,11 +124,13 @@ def capture_failure(
     violated = _violated_decisions(ws, touched_files, violated_decisions)
     edge = edge_case.strip() or failing_test or slice_title
     chash = contract_hash(verification_cmd, diff, edge, violated)
+    cap_diff = initial_diff or checkpoint_workspace_diff(ws)
+    snaps = snapshot_touched_files(ws, touched_files) if file_snapshots is None else dict(file_snapshots)
     attempts = []
-    if initial_diff or test_output:
+    if cap_diff or test_output:
         attempts.append({
             "attempt": 0,
-            "diff": initial_diff[:4000],
+            "diff": cap_diff[:4000],
             "error": test_output.strip()[-2500:],
             "passed": False,
             "at": _now(),
@@ -141,7 +138,10 @@ def capture_failure(
     rec = {
         "id": fid,
         "slice_title": slice_title.strip(),
+        "original_goal": original_goal.strip()[:6000],
         "touched_files": list(touched_files),
+        "file_snapshots": snaps,
+        "best_error_count": count_error_lines(test_output),
         "anchors": resolved_anchors,
         "failing_test": failing_test,
         "assertion_diff": diff,
@@ -176,7 +176,8 @@ def check_repair_guardrails(record: dict, *, verification_cmd: str | None = None
     return True, "ok"
 
 
-def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output: str, passed: bool, verification_cmd: str | None = None) -> dict:
+def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output: str, passed: bool,
+                          verification_cmd: str | None = None, file_snapshots: dict[str, str] | None = None) -> dict:
     """Record one bounded repair attempt against `F-###`, enforcing both guardrails."""
     records = load_failures(ws)
     fid = failure_id.strip().upper()
@@ -187,13 +188,19 @@ def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output:
     if not ok:
         raise RuntimeError(reason)
     rec["retries_used"] = int(rec.get("retries_used", 0)) + 1
+    cap_diff = diff or checkpoint_workspace_diff(ws)
     rec["attempts"].append({
         "attempt": rec["retries_used"],
-        "diff": diff[:4000],
+        "diff": cap_diff[:4000],
         "error": error_output.strip()[-2500:],
         "passed": bool(passed),
         "at": _now(),
     })
+    snaps = snapshot_touched_files(ws, rec.get("touched_files", [])) if file_snapshots is None else dict(file_snapshots)
+    err_cnt = count_error_lines(error_output)
+    if snaps and (not rec.get("file_snapshots") or err_cnt <= int(rec.get("best_error_count", 999999))):
+        rec["file_snapshots"] = snaps
+        rec["best_error_count"] = err_cnt
     if passed:
         rec["status"] = "repaired"
     elif rec["retries_used"] >= rec["max_retries"]:
@@ -202,7 +209,7 @@ def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output:
     return rec
 
 
-def build_repair_brief(ws: Path, record: dict) -> str:
+def build_repair_brief(ws: Path, record: dict, *, original_goal: str = "", max_goal_chars: int = 8000) -> str:
     """Construct a focused scoped-repair brief containing ONLY failing AST slices + immutable `F-###` contract."""
     ctx = slice_ast_context(ws, record.get("anchors") or record.get("touched_files", []), hops=1, max_chars=8000)
     parts = [
@@ -212,6 +219,8 @@ def build_repair_brief(ws: Path, record: dict) -> str:
         f"Violated decisions: {', '.join(record['violated_decisions']) or '(none)'}",
         "Failing assertion diff:\n" + record["assertion_diff"],
     ]
+    if original_goal.strip():
+        parts.append("Original slice specification (preserve all requirements):\n" + original_goal.strip()[:max_goal_chars])
     if ctx["snippets"]:
         parts.append("Target AST slice:\n" + "\n\n".join(f"### {s['anchor']} ({s['lines']})\n```\n{s['code']}\n```" for s in ctx["snippets"]))
     if ctx["callers_1hop"]:
@@ -272,23 +281,16 @@ from .repair_adapt import (
     adapt_repair_config,
     build_checkpoint_resume_note,
     checkpoint_workspace_diff,
+    count_error_lines,
     detect_loop_collapse,
+    extract_last_test_output,
+    extract_last_written_snapshots,
+    snapshot_touched_files,
 )
 
 
-def run_slice_repair(
-    ws: Path,
-    store,
-    model,
-    rc,
-    slice_def: dict,
-    failed_out,
-    chosen_coder: str,
-    *,
-    run_fn,
-    escalate_fn,
-    max_retries: int = MAX_REPAIR_RETRIES,
-) -> dict:
+def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, chosen_coder: str,
+                     *, run_fn, escalate_fn, max_retries: int = MAX_REPAIR_RETRIES) -> dict:
     """Capture `F-###`, run bounded AST-scoped repair (1..2 tries, immutable contract), promote or escalate."""
     step_rows = store.run_steps(failed_out.run_id) if getattr(failed_out, "run_id", None) else []
     step_results = [str(r["result"] or "") for r in step_rows]
@@ -302,34 +304,41 @@ def run_slice_repair(
     repair_hooks = ["prove", "minimap"] if (ws / "tests_proof").is_dir() else ["minimap"]
     resume_note = build_checkpoint_resume_note(ws, loop_info)
 
+    real_err = extract_last_test_output(step_rows, failed_out.last_test or str(failed_out.report.get("summary") or failed_out.end_reason))
+    snaps = extract_last_written_snapshots(step_rows, list(slice_def["write_roots"])) or snapshot_touched_files(ws, list(slice_def["write_roots"]))
     rec = capture_failure(
         ws,
         slice_title=slice_def["title"],
         touched_files=list(slice_def["write_roots"]),
         verification_cmd=slice_def["accept_cmd"],
-        test_output=failed_out.last_test or str(failed_out.report.get("summary") or failed_out.end_reason),
+        test_output=real_err,
         max_retries=max_retries,
         model_info={"coder": chosen_coder, "context_tokens": getattr(rc, "context_tokens", None), "adapted": adapted},
+        original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""),
+        file_snapshots=snaps,
     )
     fid = rec["id"]
     last_out = failed_out
     for attempt_no in range(1, rec["max_retries"] + 1):
-        brief = build_repair_brief(ws, rec) + resume_note
+        brief = build_repair_brief(ws, rec, original_goal=str(slice_def.get("goal") or slice_def.get("body") or "")) + resume_note
         item_id = store.add_item(
             f"Repair {fid} (try {attempt_no}): {slice_def['title']}",
             brief,
             primary="slice",
             accept=slice_def["accept_cmd"],
-            budget=max(8, getattr(rc, "budget", 12)),
+            budget=max(8, int(slice_def.get("budget") or getattr(rc, "budget", 12))),
             author="user",
             hooks=repair_hooks,
         )
         store.set_status(item_id, "approved", note=f"scoped repair {fid} try {attempt_no}")
         last_out = run_fn(store, model, item_id, ws, repair_rc, project=ws)
         passed = last_out.end_reason == "accepted"
+        rep_rows = store.run_steps(last_out.run_id) if getattr(last_out, "run_id", None) else []
+        rep_err = extract_last_test_output(rep_rows, last_out.last_test or last_out.end_reason)
+        rep_snaps = extract_last_written_snapshots(rep_rows, list(slice_def["write_roots"])) or None
         rec = record_repair_attempt(
-            ws, fid, diff="", error_output=last_out.last_test or last_out.end_reason,
-            passed=passed, verification_cmd=slice_def["accept_cmd"],
+            ws, fid, diff="", error_output=rep_err,
+            passed=passed, verification_cmd=slice_def["accept_cmd"], file_snapshots=rep_snaps,
         )
         if passed:
             promo = promote_regression(ws, fid, root_cause=f"Fixed in scoped repair attempt {attempt_no}")

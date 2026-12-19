@@ -2,6 +2,8 @@
 
 **A stateless, test-verified coding harness for local LLMs — deterministic code, not the model, decides when a task is done.**
 
+Locarness sits between your editor/CLI and any OpenAI-compatible local server (`/v1`: LM Studio, `llama.cpp`, Seppia, vLLM). Instead of letting chat history grow until a local model drifts, it builds a fresh AST-scoped prompt each step, locks edits to `write_roots`, runs tests in Docker, and commits only verified, zero-regression changes.
+
 ```mermaid
 flowchart LR
     Plan["1. Plan & AST Index\ninit_repo · Import Order"]
@@ -29,81 +31,57 @@ flowchart LR
     style Rollback fill:#4a1c1c,stroke:#e63946,color:#ffffff
 ```
 
-**Why Locarness?**
-- **Make 2-bit models match 4-bit MoEs:** On isolated multi-file tasks, a **9.3 GB 2-bit dense model (`Qwen3.8-27B Q2_K_XL`)** under Locarness hits **95.8% (23/24)** — matching a **34 GB 4-bit MoE (`Qwen4-35B-A3B UD-Q4_K_XL`)** and jumping **+62.5 points** over its own Plain baseline (`33.3%`).
-- **Make 12–16 GB consumer GPUs viable for real coding:** Run at **16K context with thinking OFF** — replacing growing chat histories with AST-scoped prompts, Docker-sandboxed tests, `write_roots` locks, and automatic git rollback (**0 accepted regressions** across 312 runs).
+## How It Integrates
 
-## Headline Results
-
-- **Spreadsheet Probe Suite (Full Locarness — 8 tasks × 3 rounds = 24 runs/model, Docker-scored):**
-- **SWE-bench Verified Pilot (Lightweight AST/gate adapter — 30 stratified tasks, 28 runnable, official `swebench==4.0.4` grader):**
-
-| Benchmark / Model | Locarness (No-Think) | Plain (Think ON) | Accepted Regressions | Speed / Tokens |
-|---|---:|---:|---|---|
-| **Qwen4-35B-A3B `UD-Q3_K_XL`** *(Full, 24 GB)* | **24 / 24 (100%)** | 20 / 24 (83.3%) | **0** vs 0 | **2.5× faster** |
-| **Qwen3.8-27B `Q3_K_XL`** *(Full, 16 GB)* | **24 / 24 (100%)** | 8 / 24 (33.3%) | **0** vs **20** | **1.6× faster** |
-| **Qwen3.8-27B `Q2_K_XL`** *(Full, 2-bit, 12 GB)* | **23 / 24 (95.8%)** | 8 / 24 (33.3%) | **0** vs 0 | **4.6× faster** |
-| **Qwen4-35B-A3B `UD-Q4_K_XL`** *(Full, 2×3090)* | **23 / 24 (95.8%)** | 21 / 24 (87.5%) | **0** vs 0 | **1.5× faster** |
-| **All 13 probe models** *(312 Full Locarness runs)* | — | — | **0** vs **463** | — |
-| **SWE-bench Verified pilot** *(Lite adapter, N=28)* | **10 / 28 (35.7%)** | 9 / 28 (32.1%) | `0` infra errors | **5.76× faster · 11.6× fewer tokens** |
-
-## 3-Way Control Test: Why Thinking Hurts 2-Bit Quants (`Qwen3.8-27B Q2_K_XL`, 9.3 GB)
-
-| Arm (16K Context, Same 2-Bit Weights) | Tasks Fully Right | Hidden Tests Passed | Regressions | Output Tokens | Wall Time |
-|---|---:|---:|---:|---:|---:|
-| **Plain (Think ON)** | 8 / 24 (33.3%) | 80 / 219 (36.5%) | 0 | 861,997 | 167.4m |
-| **Plain (No-Think)** | 9 / 24 (37.5%) | 179 / 219 (81.7%) | **36** | 202,306 | **29.6m** |
-| **Locarness (No-Think)** | **23 / 24 (95.8%)** | **218 / 219 (99.5%)** | **0** | **92,459** | 36.6m |
-
-Turning thinking **OFF** eliminates low-bit quantization overthinking (`36.5% → 81.7%` hidden tests, **5.6× faster**), yet Plain still stops at "mostly right" (`9/24` tasks, `36` regressions). Adding **Locarness** on the exact same No-Think 2-bit model closes the gap to **`218/219` (99.5%)** hidden tests, **`23/24` (95.8%)** tasks, **`0` regressions**, and **9.3× fewer output tokens** than Plain (Think ON).
-
-## Token Economics & Overhead
-
-| Metric | Measured Number | Why It Matters |
+| Mode | Best For | Setup |
 |---|---|---|
-| **MCP schema overhead** (`locarness-slice-mcp`, 8 tools) | **`~1,551` tokens** (`6,207` chars) | Slim footprint before your first prompt — leaves 16K context wide open |
-| **Output tokens (Spreadsheet Probe)** | **3.7× – 7.2× fewer** (`~3K` vs `10K–22K`) | No thinking-token runaway; **~90%+ KV prefix cache hits** on prompt tokens |
-| **Output tokens (SWE-bench Verified pilot)** | **11.6× fewer** (`45.6K` vs `528.5K`) | Also **−19.8% prompt tokens** (`2.69M` vs `3.35M`) and **5.76× faster** wall time |
-| **Engine A/B control** (`UD-IQ4_XS`: Seppia vs `llama.cpp`) | **Identical `22 / 24`** (`0` regressions) | Gains come from the harness structure, not inference-engine quirks |
-
-## Pick Your Setup (Lightweight → Full)
-
-| Mode | Best For | What You Need |
-|---|---|---|
-| **Lightweight (CLI only)** | Quick single-task runs or reproducing benchmarks — no MCP, no `slice.toml` | `bash scripts/setup.sh` + any `/v1` server (`--base-url`) |
-| **Standard IDE (MCP)** | Pairing Claude Code / Cursor / Codex with an already-loaded local coder | Add `locarness-slice-mcp` to your IDE's MCP config |
-| **100% Local Single-GPU** | Running planner + coder on one 16 GB card (e.g. LM Studio Bionic) | Add `[planner]` + `[coder]` to `~/.config/locarness/slice.toml` |
+| **CLI (`lc`)** | Single-task runs, scripts, CI, or reproducing benchmarks | `bash scripts/setup.sh` + any `/v1` server (`--base-url`) |
+| **IDE MCP (`locarness-slice-mcp`)** | Pairing Claude Code / Cursor / Codex with a local coder (`~1,551` tok schema) | Add `locarness-slice-mcp` to your IDE's MCP config |
+| **100% Local Single-GPU** | Running planner + coder on one 12–16 GB GPU | Add `[planner]` + `[coder]` to `~/.config/locarness/slice.toml` |
 
 ```bash
 # Linux / macOS                         # Windows (PowerShell)
 bash scripts/setup.sh                   .\scripts\setup.ps1
 ```
 
-## Included Tests & Reproducibility
+## 3×8 Benchmark Wins (Spreadsheet Probe Suite & SWE-bench Pilot)
 
-- **Included & runnable:** Full harness unit tests (`tests/`), the 20-task benchmark codebase with visible tests + `prove` goal suites (`bench/spreadsheet/`), and 75 auditable result receipts (`benchmarks/results/`, including SWE-bench predictions you can re-grade yourself).
-- **Kept private:** Only `bench/spreadsheet/tests_hidden/` stays private to prevent benchmark contamination.
+| Model / Benchmark | Locarness (No-Think) | Plain (Think ON) | Regressions | Speed / Tokens |
+|---|---:|---:|---|---|
+| **Qwen4-35B-A3B `UD-Q3_K_XL`** *(24 GB)* | **24 / 24 (100%)** | 20 / 24 (83.3%) | **0** vs 0 | **2.5× faster** |
+| **Qwen3.8-27B `Q3_K_XL`** *(16 GB)* | **24 / 24 (100%)** | 8 / 24 (33.3%) | **0** vs **20** | **1.6× faster** |
+| **Qwen3.8-27B `Q2_K_XL`** *(2-bit, 9.3 GB)* | **23 / 24 (95.8%)** | 8 / 24 (33.3%) | **0** vs 0 | **4.6× faster · 9.3× fewer out tok** |
+| **All 13 probe models** *(312 runs)* | — | — | **0** vs **463** | `~90%+` KV prefix cache hits |
+| **SWE-bench Verified pilot** *(N=28, Lite)* | **10 / 28 (35.7%)** | 9 / 28 (32.1%) | `0` infra errors | **5.76× faster · 11.6× fewer out tok** |
 
-## Roadmap
+> Full 13-model matrix, 3-way Q2 control (`Plain Think ON` vs `Plain No-Think` vs `Locarness`), and receipts: **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)**.
 
-- **`v0.1` (Current Release):** Stateless harness, 8-tool Slice MCP (`init_repo`, `propose_slices`, `run_slices`, `F-###` self-repair, `loop_collapse` checkpoint-resume, cloud escalation bundles), 1-command Linux/Windows setup, and auditable benchmark receipts.
-- **`v0.2` (Hardening & Full SWE-bench Waves):** Incorporate community feedback, add **git worktree isolation** for MCP `run_slices`, **adaptive per-slice test timeouts**, a **deterministic `propose_slices` token-budget gate**, **`lc stats` local telemetry/savings summary**, and run **Full Locarness** on **SWE-bench Verified** in per-repo waves (`N=50–100+`) with warm Docker/KV caches.
-- **`v0.3` (Multi-Language & GBA Recompile Stress Test):** Add first-class **TypeScript & C/C++** verification digests/`edge_audit`, and stress-test Locarness end-to-end on a full small **GBA static recompile** — publishing **benchmark metrics, failure-pattern catalogue, and verification results only** (no game/ROM code), proof-checked against an existing private reference recompile.
+## Full-ROM GBA Stress Test (Overview)
+
+*Dragon Ball Z: The Legacy of Goku* (GBA US retail ROM, user-supplied; no ROM or game code in repo) on **1× RTX 5080 (16 GB)** with **`Qwen3.8-27B UD-Q2_K_XL`** (`9.15 GiB`, 2-bit, `32K`, No-Think) using a minimal prompt.
+
+| Phase | Model | Result | Key Numbers |
+|---|---|---:|---|
+| **Run 1** (baseline, 300 fns) | `27B Q2` (No-Think) | **255 / 300** (`85.0%`) | `0` regressions; 45 blocked by export/harness friction |
+| **Run 2** (full ROM, after generalized fixes) | `27B Q2` (No-Think) | **884 / 885** solo → **885 / 885** (`100%`) | `6,469/6,477` valid tool calls (`99.88%`), `0` regressions, `52,869` LOC C11, `6.65 h` |
+| **Control** (Thinking ON, Wave 887) | `27B Q2` (Think ON) | **0 / 1** (`BLOCKED`) | `0/2` tool calls, `804.4s` (No-Think solved it in `57.7s` / `6` steps) |
+| **Autonomous bring-up** | `27B Q2` → `Qwen4-35B-A3B` | `119/119` GCC-14 · `103/126` stubs · `3/3` runtime | `27B Q2` healed 3 crashes (`DMA3` active); `Qwen4` went `8/8` (`OAM=82–100`) |
+| **Greenfield ARMv4T recompiler** | `27B Q2` / `Qwen4-35B-A3B` | **3 / 3** hardware slices (`1,043` LOC, `5m 39s`) | `Bus`, `PPU`, `DMA/SWI` passed 1st try; Slice 1 (ISA bit-encoding) blocked both |
+
+> Full rig specs, run explanations, tool-call/token breakdowns, generalized fixes, ceilings & footnotes: **[docs/GBA_RECOMPILE_BENCHMARK.md](docs/GBA_RECOMPILE_BENCHMARK.md)**.
 
 ## Documentation
 
 | Doc | What's Inside |
 |---|---|
-| **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** | Install, MCP & CLI quickstart, workspace git flow, single-GPU swap, troubleshooting |
-| **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** | Full 13-model Master Table, SWE-bench Verified pilot, and reproduction commands |
+| **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** | Install, MCP & CLI quickstart, workspace git flow, single-GPU swap |
+| **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** | Full 13-model Master Table, 3-way Q2 control, SWE-bench Verified pilot, reproduction |
+| **[docs/GBA_RECOMPILE_BENCHMARK.md](docs/GBA_RECOMPILE_BENCHMARK.md)** | Full GBA decompilation & autonomous bring-up report (rig, runs, tool calls, fixes, ceilings) |
 | **[docs/TESTS.md](docs/TESTS.md)** | All 5 test layers, scoring rules, and how to re-run or re-verify results |
 | **[docs/SLICE_MCP.md](docs/SLICE_MCP.md)** | Full 8-tool MCP reference and `slice.toml` configuration |
 | **[docs/HOW_A_RUN_WORKS.md](docs/HOW_A_RUN_WORKS.md)** | Step-by-step anatomy of one run with a real first prompt |
-| **[docs/FINDINGS.md](docs/FINDINGS.md)** | Full research record, ablations, limits, and related work (`DECISIONS.md`, `EXPERIMENTS.md`, `RULINGS.md`) |
+| **[docs/FINDINGS.md](docs/FINDINGS.md)** | Full research record, ablations, limits, and related work |
 
 ---
 
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
-
----
-Built from private commit `f28a4471367ac91b96059cbab76a713c7d1e6d4e`.

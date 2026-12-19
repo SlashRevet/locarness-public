@@ -18,6 +18,11 @@ ACTIONS = [
     Action("to_plan", "stop and hand the item back to planning: blocked, unsure, or a conflict with a decision", {"reason": "string"}),
 ]
 SCHEMA = action_schema(ACTIONS)
+GREP_ACTION = Action(
+    "grep",
+    "search text files in the workspace for a substring (returns up to 15 `file:line: snippet` hits)",
+    {"pattern": "string", "path": "string"},
+)
 EDITS = {"write_file", "append_file", "replace"}
 
 
@@ -65,6 +70,9 @@ class RunConfig:
     final_check: bool = True  # D-218: a run that used its last step is checked once by what a `done` runs; a state that passes ends as accepted, marked (guards.budget_done); off = `budget` as before
     green_repeat_done: bool = True  # GREEN-1 (D-086): an identical, fully green run_tests repeat counts as done (vetoes apply); default on since 2026-10-08 (adopted after pl-inv2)
     file_view: str = "whole"  # VIEW-1 (D-072): which FileView shows files and answers reads; "whole" since D-076, "clipped" = before; "edited" = D-096 (dark until screened: an own-edited file whole up to twice file_clip)
+    forbid_large_rewrite_lines: int = 0  # opt-in guard: refuse full `write_file` overwrite on existing files >= N lines; forces surgical `replace`
+    enable_grep: bool = False  # opt-in bounded cross-file `grep` action (max 15 hits, never blows context)
+    ref_roots: list[str] = field(default_factory=list)  # opt-in read-only reference manuals (`read_ref` + compact TOC)
 
     @property
     def sandbox(self) -> dict:

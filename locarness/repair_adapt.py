@@ -53,6 +53,100 @@ def checkpoint_workspace_diff(ws: Path) -> str:
     return diff
 
 
+def snapshot_touched_files(
+    ws: Path,
+    touched_files: list[str],
+    *,
+    max_file_chars: int = 12000,
+    max_total_chars: int = 24000,
+) -> dict[str, str]:
+    """Capture text snapshots of existing `touched_files` inside `ws` before rollback."""
+    root = ws.resolve()
+    snaps: dict[str, str] = {}
+    used = 0
+    for rel in touched_files:
+        clean = rel.strip().lstrip("./")
+        if not clean:
+            continue
+        p = (root / clean).resolve()
+        try:
+            p.relative_to(root)
+        except ValueError:
+            continue
+        if not p.is_file():
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        cap = min(max_file_chars, max_total_chars - used)
+        if cap <= 0:
+            break
+        if len(text) > cap:
+            text = text[:cap] + f"\n/* ... truncated {len(text) - cap} chars ... */\n"
+        snaps[clean] = text
+        used += len(text)
+    return snaps
+
+
+def count_error_lines(output: str) -> int:
+    """Count compiler/test error lines in tool output for picking the best draft snapshot."""
+    markers = ("error:", "error[E", "FAILED ", "AssertionError:", "undefined reference")
+    return sum(1 for ln in output.splitlines() if any(m in ln for m in markers))
+
+
+def extract_last_test_output(step_rows: list[dict] | None, fallback: str = "") -> str:
+    """Recover full compiler/test output from the latest `run_tests`/`done` step when `last_test` is only `exit N`."""
+    import json
+    rows = step_rows or []
+    for r in reversed(rows):
+        try:
+            action = str(r["action"] or "")
+            res = str(r["result"] or "")
+        except (KeyError, IndexError, TypeError):
+            continue
+        if action in ("run_tests", "done") and len(res.strip()) > len(fallback.strip()):
+            return res.strip()
+        if "error:" in res or "AssertionError:" in res or "FAILED " in res:
+            return res.strip()
+    return fallback
+
+
+def extract_last_written_snapshots(
+    step_rows: list[dict] | None,
+    touched_files: list[str],
+    *,
+    max_file_chars: int = 12000,
+) -> dict[str, str]:
+    """Recover latest written content of `touched_files` from `write_file`/`replace` steps when workspace was rolled back."""
+    import json
+    allowed = {f.strip().lstrip("./") for f in touched_files}
+    snaps: dict[str, str] = {}
+    for r in step_rows or []:
+        try:
+            action = str(r["action"] or "")
+            raw_call = str(r["call"] or "")
+            res = str(r["result"] or "")
+        except (KeyError, IndexError, TypeError):
+            continue
+        if action not in ("write_file", "replace") or "not applied:" in res or "occurs 0 times" in res:
+            continue
+        try:
+            obj = json.loads(raw_call)
+            inner = obj.get("call", obj)
+            args = inner.get("args", inner) if isinstance(inner, dict) else {}
+            path = str(args.get("path", "")).strip().lstrip("./")
+        except Exception:
+            continue
+        if path not in allowed:
+            continue
+        if action == "write_file" and args.get("content"):
+            snaps[path] = str(args["content"])[:max_file_chars]
+        elif action == "replace" and path in snaps and args.get("old") and str(args["old"]) in snaps[path]:
+            snaps[path] = snaps[path].replace(str(args["old"]), str(args.get("new", "")), 1)[:max_file_chars]
+    return snaps
+
+
 def build_checkpoint_resume_note(ws: Path, loop_info: dict[str, object]) -> str:
     """Build a fresh-context recovery note for a repair brief when loop collapse occurred."""
     if not loop_info.get("detected"):

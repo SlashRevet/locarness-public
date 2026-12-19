@@ -46,6 +46,7 @@ from .blocks import split_markdown
 from .cli_candidates import cmd_candidates
 from .cli_door import COMMANDS as DOOR_COMMANDS
 from .cli_delegated import cmd_checkouts, cmd_delegated, cmd_review_done, cmd_take
+from .cli_escalate import cmd_escalate
 from .cli_goals import add_with_record, cmd_goals
 from .cli_parsers import lc_parser
 from .service import Harness
@@ -269,13 +270,20 @@ def _cmd_chat(a: argparse.Namespace, store: Store) -> None:
         print(f"{label:12} {b.author:5} {b.text}")
 
 
+def _cmd_stats(a: argparse.Namespace, store: Store) -> None:
+    import json
+    from .slice_guards import collect_stats, format_stats
+    s = collect_stats(store)
+    print(json.dumps(s, indent=2) if getattr(a, "as_json", False) else format_stats(s))
+
+
 # -- dispatch: one handler per command; what each needs opened first --------------------------------------
-_WITHOUT_STORE = {"start": lambda a: _start(a.initial), "init": lambda a: _init(), "model": _cmd_model, **DOOR_COMMANDS}
+_WITHOUT_STORE = {"start": lambda a: _start(a.initial), "init": lambda a: _init(), "model": _cmd_model, "escalate": lambda a: cmd_escalate(a, _workspace()), **DOOR_COMMANDS}
 _ON_HARNESS = {"approve": _cmd_approve, "runs": _cmd_runs, "run": _cmd_run, "goals": cmd_goals, "review-done": cmd_review_done, "delegated": cmd_delegated, "take": cmd_take, "checkouts": cmd_checkouts}
 _ON_STORE = {
     "domain": _cmd_domain, "say": _cmd_say, "resolve": _cmd_resolve, "record": _cmd_record, "supersede": _cmd_supersede, "show": _cmd_show,
     "item": _cmd_item, "status": _cmd_status, "search": _cmd_search, "link": _cmd_link, "review": _cmd_review, "reviewed": _cmd_reviewed,
-    "chat": _cmd_chat,
+    "chat": _cmd_chat, "stats": _cmd_stats,
 }
 
 

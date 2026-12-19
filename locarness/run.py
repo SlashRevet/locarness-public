@@ -54,7 +54,8 @@ from .run_actions import RunActions
 from .reply_forms import reply_form
 from .step_turns import Asked, ask_step, step_turns
 from .run_prompt import PromptBuilder, system_text
-from .run_types import ACTIONS, EDITS, RunConfig, RunOutcome, RunRefused, StepView
+from .refbook import REF_ACTION
+from .run_types import ACTIONS, EDITS, GREP_ACTION, RunConfig, RunOutcome, RunRefused, StepView
 from .sandbox import clip
 from .scripts import Scripts
 from .store import Store, StoreError, stored_step
@@ -99,7 +100,7 @@ class Run(RunActions):
         shown = (cfg.show_roots or cfg.write_roots) + self.hooks.write_roots() + self.hooks.show_roots()
         self.view = make_view(cfg.file_view, self.ws, shown, cfg)
         self._rank_view(cfg)
-        extra = self.hooks.actions() + self.view.actions()
+        extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([REF_ACTION] if cfg.ref_roots else [])
         self.actions = ACTIONS + extra
         self.schema = self.form.schema(self.actions)  # REPLY-run: D-013's action schema for json, None for template
         self.write_roots = cfg.write_roots + self.hooks.write_roots()
@@ -217,9 +218,20 @@ class Run(RunActions):
         max_out = max(256, min(self.cfg.max_output_tokens, self.cfg.context_tokens - est))
         try:
             asked = ask_step(self.turns, self._complete, messages, self.cfg.context_tokens - est, max_out, self.form.continue_line())  # TURNS-ask: D-215
-        except Exception as e:  # server or network error: recorded, the run ends
-            self._record(messages, None, "", {}, f"model call failed: {e}", False)
-            return "error"
+        except Exception as e:
+            if any(tok in str(e).lower() for tok in ("400", "context", "token")):
+                self.prompt.chars_per_token = max(1.6, self.prompt.chars_per_token * 0.78)
+                messages, est = self.prompt.build(self.steps, [], self.hooks.tail())
+                max_out = max(256, min(self.cfg.max_output_tokens, self.cfg.context_tokens - est))
+                try:
+                    asked = ask_step(self.turns, self._complete, messages, self.cfg.context_tokens - est, max_out, self.form.continue_line())
+                except Exception as e2:
+                    self._record(messages, None, "", {}, f"model call failed: {e2}", False)
+                    return "error"
+            else:
+                self._record(messages, None, "", {}, f"model call failed: {e}", False)
+                return "error"
+        self.prompt.calibrate(messages, getattr(asked.c, "prompt_tokens", 0))
         messages, c, data, err = asked.sent, asked.c, asked.data, asked.err  # the conversation the step ended on (a continued step's follow-up)
         if c.finish_reason == "length" and data is None:  # STEP-1
             self.length_cutoffs += 1

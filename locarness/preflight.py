@@ -142,3 +142,28 @@ def lmstudio_run(cfg, base_url: str, model: str) -> bool:
 def check_config(cfg, log_root: Path | None = None) -> list[str]:
     """The check for a project's configured model and profile (the caller of `lc model up` and `lc model status`)."""
     return check_load(expected_for(cfg.model_key, cfg.model_id, cfg.profile), log_root)
+
+
+_PREFLIGHT_SCHEMA = {
+    "type": "object",
+    "properties": {"note": {"type": "string"}, "pattern": {"type": "string"}},
+    "required": ["note", "pattern"],
+    "additionalProperties": False,
+}
+
+
+def check_structured_output(model) -> tuple[bool, str]:
+    """PRE-2: 2-second compatibility ping verifying the server honors JSON-schema structured output and returns coherent JSON."""
+    import json
+    msgs = [
+        {"role": "system", "content": "Return ONLY a JSON object matching the schema."},
+        {"role": "user", "content": 'Set note to "ok" and pattern to the regex string ^[A-Z]+\\d+$'},
+    ]
+    try:
+        comp = model.complete(msgs, _PREFLIGHT_SCHEMA, max_tokens=96, temperature=0.0)
+        data = json.loads((comp.text or "").strip())
+    except Exception as e:
+        return False, f"PRE-2: structured output check failed ({e.__class__.__name__}: {e}); use a JSON-schema-capable backend or reply_form=template"
+    if not isinstance(data, dict) or not isinstance(data.get("note"), str) or not isinstance(data.get("pattern"), str):
+        return False, f"PRE-2: structured output check returned non-conforming JSON: {str(comp.text)[:160]!r}"
+    return True, "ok"

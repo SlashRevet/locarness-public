@@ -27,6 +27,7 @@ from .slice_core import (
     validate_slice_entries,
 )
 from .slice_decisions import log_decision as _log_decision, query_decisions as _query_decisions
+from .slice_guards import check_slice_token_budgets
 from .slice_templates import TEMPLATE_KINDS, probe_python_baselines, render_edge_tests
 from .config import init_workspace, load_config
 from .slicer import import_graph
@@ -131,6 +132,9 @@ def _register_slice_tools(server: MCPServer, active_ws: list[Path | None], run_l
         if problems := precheck_slices(ws, ordered, cfg):
             return {"ok": False, "error": "accept_cmd pre-check failed", "problems": problems}
         enriched = enrich_slices(ws, cfg, ordered)
+        ctx_tokens, _ = coder_budget(ws)
+        if budget_problems := check_slice_token_budgets(ws, enriched, ctx_tokens):
+            return {"ok": False, "error": "slice token budget exceeded", "problems": budget_problems}
         plans = load_plans(ws)
         plan_id = f"plan-{len(plans) + 1}"
         plans[plan_id] = enriched
@@ -138,8 +142,8 @@ def _register_slice_tools(server: MCPServer, active_ws: list[Path | None], run_l
         return {"ok": True, "workspace": str(ws), "plan_id": plan_id, "cyclic_imports": cyclic, "slices": enriched}
 
     @server.tool()
-    async def run_slices(plan_id: str, ctx: Context, slice_num: int | None = None, coder: str = "", workspace: str = "") -> dict:
-        """Execute a proposed slice plan for `workspace` (pass 1-based `slice_num` to run one slice under 60s, or omit for all). Swaps to `coder`, reloads planner, notifies desktop, and returns the diff."""
+    async def run_slices(plan_id: str, ctx: Context, slice_num: int | None = None, coder: str = "", worktree: bool = False, workspace: str = "") -> dict:
+        """Execute a proposed slice plan for `workspace` (pass 1-based `slice_num` to run one slice under 60s, or omit for all; pass `worktree=True` for isolated git worktree execution). Swaps to `coder`, reloads planner, notifies desktop, and returns the diff."""
         ws = _resolve(workspace, active_ws)
         current = load_plans(ws)
         if plan_id not in current:
@@ -155,7 +159,7 @@ def _register_slice_tools(server: MCPServer, active_ws: list[Path | None], run_l
 
         def _worker() -> None:
             try:
-                holder["result"] = execute_plan(ws, current[plan_id], coder=coder, slice_num=slice_num, swap_models=True, reload_planner=reload_planner, on_progress=_on_progress)
+                holder["result"] = execute_plan(ws, current[plan_id], coder=coder, slice_num=slice_num, swap_models=True, reload_planner=reload_planner, use_worktree=worktree, on_progress=_on_progress)
             except Exception as e:
                 holder["result"] = {"ok": False, "error": f"{type(e).__name__}: {e}"}
             finally:

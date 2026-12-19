@@ -239,3 +239,234 @@ def test_loop_collapse_detection_and_checkpoint_resume(tmp_path):
     assert ro_loop["detected"] and ro_loop["kind"] == "read_only"
     ro_note = build_checkpoint_resume_note(tmp_path / "clean_non_git", ro_loop)
     assert "Loop Recovery" in ro_note
+
+
+
+def test_build_repair_brief_preserves_original_goal(tmp_path):
+    from locarness.repair import build_repair_brief
+
+    rec = {
+        "id": "F-099",
+        "slice_title": "Wave 20 (0x08008016)",
+        "edge_case": "Wave 20",
+        "verification_cmd": "make test",
+        "violated_decisions": ["D-001"],
+        "assertion_diff": "exit 2",
+        "anchors": ["file:src/wave_020.c"],
+        "touched_files": ["src/wave_020.c"],
+    }
+    brief = build_repair_brief(tmp_path, rec, original_goal="Implement fn_08008016 using gba_read32.")
+    assert "Original slice specification" in brief
+    assert "Implement fn_08008016 using gba_read32." in brief
+
+
+def test_prompt_builder_calibrate_tightens_on_dense_code():
+    from locarness.run_prompt import CHARS_PER_TOKEN, PromptBuilder
+
+    pb = object.__new__(PromptBuilder)
+    pb.chars_per_token = CHARS_PER_TOKEN
+    msgs = [{"role": "user", "content": "0x080094b8 " * 500}]  # 5500 chars
+    # Simulate dense tokenizer: 5500 chars -> 2500 tokens (2.2 chars/token)
+    pb.calibrate(msgs, 2500)
+    assert pb.chars_per_token < 2.2
+    assert pb.chars_per_token >= 1.6
+    # Never loosens back above previous calibrated value
+    prev = pb.chars_per_token
+    pb.calibrate(msgs, 1000)
+    assert pb.chars_per_token == prev
+
+
+
+def test_prompt_builder_dedupes_latest_read_file_on_overflow():
+    from types import SimpleNamespace
+    from locarness.run_prompt import PromptBuilder
+    from locarness.run_types import StepView
+
+    pb = object.__new__(PromptBuilder)
+    pb.view = SimpleNamespace(
+        collapse=lambda s, latest: None,
+        shown_above=lambda: {"include/recomp.h"},
+    )
+    step = StepView(1, "check header", "read_file", {"path": "include/recomp.h"}, "X" * 9000)
+    normal = pb.history([step], collapse_before=1, latest_clip=None)
+    assert "X" * 100 in normal
+    trimmed = pb.history([step], collapse_before=1, latest_clip=1200)
+    assert "already shown in Current files" in trimmed
+    assert len(trimmed) < 400
+
+
+
+def test_preflight_check_structured_output():
+    from types import SimpleNamespace
+    from locarness.preflight import check_structured_output
+
+    good = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(text='{"note": "ok", "pattern": "^[A-Z]+\\\\d+$"}'))
+    ok, msg = check_structured_output(good)
+    assert ok and msg == "ok"
+
+    bad_json = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(text='{"note": "ok", "pattern": "^[A-Z]+\\d+$"'))
+    ok2, msg2 = check_structured_output(bad_json)
+    assert not ok2 and "PRE-2" in msg2
+
+    gibberish = SimpleNamespace(complete=lambda *a, **k: SimpleNamespace(text="Smarty工程技术"))
+    ok3, msg3 = check_structured_output(gibberish)
+    assert not ok3 and "PRE-2" in msg3
+
+
+def test_escalation_bundle_includes_c_snapshot_goal_and_compiler_errors(tmp_path: Path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "wave_056.c").write_text("void fn_08008016(void) {\n    while (true) {}\n}\n")
+    init_workspace(tmp_path)
+    Store(load_config(tmp_path).db_path).close()
+
+    rec = capture_failure(
+        tmp_path,
+        slice_title="Wave 56 (0x08008016)",
+        touched_files=["src/wave_056.c"],
+        verification_cmd="make test",
+        test_output="src/wave_056.c:2:12: error: 'true' undeclared\nmake: *** [Makefile:12: build/wave_056.o] Error 1\n",
+        original_goal="Translate FUN_08008016 into src/wave_056.c without stdbool.h.",
+    )
+    assert "src/wave_056.c" in rec["file_snapshots"]
+    assert "error: 'true' undeclared" in rec["assertion_diff"]
+
+    # Even if workspace file is later rolled back/deleted, bundle still includes the snapshot!
+    (tmp_path / "src" / "wave_056.c").unlink()
+    esc = write_escalation_bundle(tmp_path, rec["id"])
+    md = Path(esc["bundle_path"]).read_text()
+    assert "while (true) {}" in md
+    assert "Translate FUN_08008016" in md
+    assert "error: 'true' undeclared" in md
+
+
+def test_escalation_apply_patches_and_write_roots_guard(tmp_path: Path):
+    from locarness.escalation_apply import apply_escalation_reply, parse_escalation_reply
+    from locarness.sandbox import CmdResult
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "wave_056.c").write_text("void fn_08008016(void) {\n    while (true) { break; }\n}\n")
+    (tmp_path / "include").mkdir()
+    (tmp_path / "include" / "gba_types.h").write_text("typedef _Bool bool;\n")
+    init_workspace(tmp_path)
+    Store(load_config(tmp_path).db_path).close()
+
+    rec = capture_failure(
+        tmp_path,
+        slice_title="Wave 56",
+        touched_files=["src/wave_056.c"],
+        verification_cmd="make test",
+        test_output="src/wave_056.c:2:12: error: 'true' undeclared\n",
+    )
+    # Simulate rollback deleting the draft
+    (tmp_path / "src" / "wave_056.c").unlink()
+
+    reply = '''```json
+    {
+      "anchors": ["sym:fn_08008016"],
+      "root_cause": "true is undeclared without stdbool.h",
+      "advice_for_local_llm": "Replace true with 1.",
+      "patches": [
+        {"file": "include/gba_types.h", "old": "typedef _Bool bool;", "new": "// hacked"},
+        {"file": "src/wave_056.c", "old": "while (true)", "new": "while (1)"}
+      ]
+    }
+    ```'''
+    parsed = parse_escalation_reply(reply)
+    assert parsed["format"] == "json" and len(parsed["patches"]) == 2
+
+    res = apply_escalation_reply(
+        tmp_path, rec["id"], reply,
+        verify_fn=lambda cmd, root: CmdResult(0, "SMOKE OK", 0.1, False),
+    )
+    assert res["ok"] is True and res["stage"] == "patches"
+    assert res["restored"] == ["src/wave_056.c"]
+    assert len(res["patch_report"]["refused"]) == 1  # include/gba_types.h refused!
+    assert "typedef _Bool bool;" in (tmp_path / "include" / "gba_types.h").read_text()
+    assert "while (1)" in (tmp_path / "src" / "wave_056.c").read_text()
+
+
+def test_escalation_apply_advice_only_restores_draft_and_runs_local(tmp_path: Path):
+    from locarness.escalation_apply import apply_escalation_reply
+
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "wave_056.c").write_text("void fn_08008016(void) {\n    while (true) { break; }\n}\n")
+    init_workspace(tmp_path)
+    Store(load_config(tmp_path).db_path).close()
+    rec = capture_failure(
+        tmp_path,
+        slice_title="Wave 56",
+        touched_files=["src/wave_056.c"],
+        verification_cmd="make test",
+        test_output="src/wave_056.c:2:12: error: 'true' undeclared\n",
+    )
+    (tmp_path / "src" / "wave_056.c").unlink()
+
+    captured_brief = {}
+    def fake_local(brief, r):
+        captured_brief["text"] = brief
+        assert (tmp_path / "src" / "wave_056.c").is_file()  # draft restored before local runs!
+        return SimpleNamespace(end_reason="accepted", steps=2)
+
+    reply = '{"root_cause": "true undeclared", "advice_for_local_llm": "Use 1 instead of true.", "patches": []}'
+    res = apply_escalation_reply(tmp_path, rec["id"], reply, run_local_fn=fake_local)
+    assert res["ok"] is True and res["stage"] == "local_advised"
+    assert "Use 1 instead of true." in captured_brief["text"]
+    assert "SURGICAL EDIT RULE" in captured_brief["text"]
+
+
+def test_cli_escalate_list_show_apply(tmp_path: Path, monkeypatch, capsys):
+    from locarness.cli import main
+
+    monkeypatch.setenv("LOCARNESS_WORKSPACE", str(tmp_path))
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "a.c").write_text("int f(void) { return x; }\n")
+    init_workspace(tmp_path)
+    Store(load_config(tmp_path).db_path).close()
+    capture_failure(tmp_path, slice_title="Fix f", touched_files=["src/a.c"], verification_cmd="true", test_output="src/a.c:1: error: 'x' undeclared")
+
+    assert main(["escalate", "list"]) == 0
+    assert "F-001" in capsys.readouterr().out
+
+    assert main(["escalate", "show", "F-001"]) == 0
+    assert "Cloud Escalation Bundle" in capsys.readouterr().out
+
+    rc = main(["escalate", "apply", "F-001", "--text", "Replace x with 0.", "--no-local"])
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "Replace x with 0." in out and "SURGICAL EDIT RULE" in out
+
+
+def test_forbid_large_rewrite_lines_blocks_full_overwrite_and_allows_replace(tmp_path: Path):
+    from locarness.run_actions import RunActions
+    from locarness.run_types import RunConfig
+
+    (tmp_path / "src").mkdir()
+    big = tmp_path / "src" / "big.c"
+    big.write_text("\n".join(f"int x_{i} = {i};" for i in range(100)) + "\n")
+
+    dummy = RunActions()
+    dummy.ws = tmp_path.resolve()
+    dummy.write_roots = ["src"]
+    dummy.cfg = RunConfig(write_roots=["src"], forbid_large_rewrite_lines=80)
+    dummy.hooks = SimpleNamespace(refusal=lambda *a, **k: None)
+    res, end = dummy._edit("write_file", {"path": "src/big.c", "content": "int y = 0;\n"}, "step-1")
+    assert end is None and "not applied:" in res and "use `read_part`" in res
+    assert "int x_99 = 99;" in big.read_text()
+
+
+def test_bounded_grep_action_finds_symbols_and_caps_hits(tmp_path: Path):
+    from locarness.run_actions import RunActions
+    from locarness.run_types import RunConfig
+
+    (tmp_path / "include" / "waves").mkdir(parents=True)
+    (tmp_path / "include" / "waves" / "wave_300.h").write_text("void fn_080000c0(void);\n")
+    (tmp_path / "build").mkdir()
+    (tmp_path / "build" / "ignored.c").write_text("void fn_080000c0(void);\n")
+
+    dummy = RunActions()
+    dummy.ws = tmp_path.resolve()
+    dummy.write_roots = ["."]
+    dummy.cfg = RunConfig(write_roots=["."], enable_grep=True)
+    out = dummy._grep("fn_080000c0", "include")
+    assert "include/waves/wave_300.h:1: void fn_080000c0(void);" in out
+    assert "build/ignored.c" not in out

@@ -33,6 +33,7 @@ from .config import Config, init_workspace, load_config
 from .contracts import caller_files, public_signatures
 from .run import run_item
 from .sandbox import CmdResult, clip, run_in_sandbox
+from .slice_guards import SliceWorktree, _notify_done, compute_adaptive_timeout
 from .slicer import import_graph, kept_contracts
 from .store import Store
 from .workspace import files_under, read_text
@@ -220,6 +221,8 @@ def precheck_slices(
             problems.append(f"slice {i} ({s['title']}): accept_cmd ran 0 tests (exit 5); point it at a real failing test")
         elif re.search(r"(?m)^(SyntaxError|IndentationError):", res.output) or "unexpected EOF" in res.output:
             problems.append(f"slice {i} ({s['title']}): accept_cmd has a syntax/quoting error: {res.output.strip()[-200:]}")
+        else:
+            s["test_timeout"] = compute_adaptive_timeout(res.seconds)
     return problems
 
 
@@ -252,19 +255,6 @@ def _swap_to(load_args: list[str], base_url: str = "http://127.0.0.1:1234/v1") -
     if ident and not wait_model_ready(base_url, ident):
         return f"loaded {ident!r} but it did not appear on {base_url.rstrip('/')}/models within 30s"
     return None
-
-
-def _notify_done(results: list[dict], all_accepted: bool, chosen: str, reloaded_planner: bool) -> None:
-    """Best-effort desktop notification once execution finishes."""
-    if not (exe := shutil.which("notify-send")):
-        return
-    accepted = sum(1 for r in results if r.get("end_reason") == "accepted")
-    status = "accepted" if all_accepted else "stopped"
-    tail = " — planner reloaded" if reloaded_planner else ""
-    try:
-        subprocess.run([exe, "Locarness", f"{accepted}/{len(results)} slices {status} ({chosen}){tail}"], check=False, timeout=5, capture_output=True)
-    except Exception:
-        pass
 
 
 def coder_budget(ws: Path, *, global_cfg: Path | None = None) -> tuple[int, str]:
@@ -310,6 +300,8 @@ def _run_slice_loop(
             item_id = store.add_item(s["title"], goal_text, primary="slice", accept=s["accept_cmd"], budget=cfg.budget, author="user", hooks=["minimap"])
             store.set_status(item_id, "approved", note=f"approved via slice-mcp ({chosen})")
             rc = replace(cfg.run_config(), write_roots=list(s["write_roots"]), show_roots=None, list_roots=list(base_cfg.write_roots))
+            if s.get("test_timeout"):
+                rc = replace(rc, sandbox={**rc.sandbox, "timeout": int(s["test_timeout"])})
             if ctx_override:
                 rc = replace(rc, context_tokens=ctx_override)
             out = run_item(store, model, item_id, ws, rc, project=ws)
@@ -349,6 +341,7 @@ def execute_plan(
     swap_models: bool = True,
     reload_planner: bool = True,
     notify: bool = True,
+    use_worktree: bool = False,
     on_progress: Callable[[float, float, str], None] | None = None,
 ) -> dict:
     """Execute slices sequentially (or one via `slice_num`) with enforced write_roots and optional single-GPU model swap."""
@@ -372,9 +365,15 @@ def execute_plan(
         did_swap = True
 
     start_head = gitops.head(ws) if gitops.is_repo(ws) else None
-    results, all_accepted = [], False
+    results, all_accepted, merge_err = [], False, ""
+    wt = SliceWorktree(ws, enabled=use_worktree)
     try:
-        results, all_accepted = _run_slice_loop(ws, cfg, base_cfg, chosen_slices, chosen, emit, ctx_override)
+        with wt as run_ws:
+            results, all_accepted = _run_slice_loop(run_ws, cfg, base_cfg, chosen_slices, chosen, emit, ctx_override)
+            if use_worktree and all_accepted and start_head and gitops.is_repo(run_ws):
+                ok_merge, merge_err = wt.merge_commits(start_head, gitops.head(run_ws) or "")
+                if not ok_merge:
+                    all_accepted = False
     finally:
         reloaded = False
         if did_swap and reload_planner and planner_load:
@@ -388,4 +387,7 @@ def execute_plan(
     diff = ""
     if start_head and gitops.is_repo(ws) and (end_head := gitops.head(ws)) != start_head:
         diff = clip(gitops._git(ws, "diff", f"{start_head}..{end_head}"), 16000)
-    return {"ok": all_accepted, "coder": chosen, "elapsed_s": round(time.monotonic() - t0, 1), "results": results, "diff": diff}
+    out = {"ok": all_accepted, "coder": chosen, "elapsed_s": round(time.monotonic() - t0, 1), "results": results, "diff": diff}
+    if merge_err:
+        out["merge_error"] = merge_err
+    return out
