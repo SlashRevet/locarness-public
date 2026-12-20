@@ -1,9 +1,9 @@
-"""Opt-in model-driven incremental auto-splitter for blocked slices (`autosplit.py`).
+"""Model-driven incremental auto-splitter for blocked slices (`autosplit.py`, enabled by default / opt-out).
 
-When a slice blocks on `budget` or `blocked` (e.g. LOOP-5), asks the local model itself (1-shot
-JSON schema) to break that single slice into 2-4 tiny incremental passes (skeleton -> detail ->
-polish) on the same `write_roots` and immutable `accept_cmd`, each gated by new `required_symbols`
-so `ACCEPT-0` stays enforced. Zero overhead on slices that pass normally.
+When a slice blocks on `budget`, `blocked` (e.g. LOOP-5), or output-cutoff `error`, asks the local
+model itself (1-shot JSON schema) to break that slice into 2-4 tiny incremental passes (up to
+`DEFAULT_AUTOSPLIT_DEPTH` levels deep) on the same `write_roots` and immutable `accept_cmd`, each
+gated by new `required_symbols` so `ACCEPT-0` stays enforced. Zero overhead on passing slices.
 """
 from __future__ import annotations
 
@@ -35,9 +35,12 @@ AUTOSPLIT_SCHEMA: dict[str, Any] = {
 }
 
 
-def should_autosplit(end_reason: str) -> bool:
-    """Trigger auto-split when a slice blocks on budget, stall, or token-cutoff error."""
-    return end_reason in ("budget", "blocked", "error")
+DEFAULT_AUTOSPLIT_DEPTH = 2
+
+
+def should_autosplit(end_reason: str, *, depth: int = 0, max_depth: int = DEFAULT_AUTOSPLIT_DEPTH) -> bool:
+    """Trigger auto-split when a slice blocks on budget, stall, or token-cutoff error within depth."""
+    return depth < max_depth and end_reason in ("budget", "blocked", "error")
 
 
 def build_sub_accept_cmd(
@@ -83,6 +86,7 @@ def propose_sub_slices(
         "- The final pass must satisfy ALL required final symbols.\n"
         "- Give each pass 1-2 unique new `required_symbols` (e.g. a new test function name or target symbol) that do NOT exist before that pass.\n"
         "- Keep each pass small (~40-80 lines of new code).\n"
+        "- Only split work explicitly requested by the goal or reference manual; never invent extra features just to add more passes (2 passes is fine).\n"
         "- In each pass's `goal`, note that new test files listed in `write_roots` may be edited to fix genuine test-input typos, binary/bitfield test inputs should use symbolic bit-shift expressions, and failed assertions should print actual vs expected values before aborting.\n"
     )
     resp = model.complete(

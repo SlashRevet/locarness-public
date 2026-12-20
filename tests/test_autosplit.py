@@ -20,6 +20,8 @@ def test_should_autosplit_only_on_budget_blocked_or_error():
     assert should_autosplit("budget")
     assert should_autosplit("blocked")
     assert should_autosplit("error")
+    assert should_autosplit("budget", depth=1, max_depth=2)
+    assert not should_autosplit("budget", depth=2, max_depth=2)
     assert not should_autosplit("accepted")
     assert not should_autosplit("to_plan")
 

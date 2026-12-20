@@ -14,8 +14,10 @@ import json
 import os
 from pathlib import Path
 
+from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, build_sub_accept_cmd, propose_sub_slices, should_autosplit
 from .config import init_workspace
 from .llm import OpenAICompatModel
+from .refbook import ref_toc
 from .run import run_item
 from .run_types import RunConfig
 from .store import Store
@@ -36,6 +38,8 @@ def add_parsers(sub) -> None:
     p.add_argument("--ref-roots", default="", help="optional comma-separated read-only reference manual roots")
     p.add_argument("--local-exec", action="store_true", help="run commands directly in the container (no nested Docker)")
     p.add_argument("--enable-find-symbol", action="store_true", help="enable AST-first find_symbol tool")
+    p.add_argument("--no-auto-split", action="store_true", help="disable automatic incremental splitting on blocked runs")
+    p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
     p.add_argument("--json", action="store_true", dest="as_json", help="print machine-readable JSON result")
 
@@ -44,6 +48,26 @@ def _load_prompt(raw: str) -> str:
     if raw.startswith("@") and Path(raw[1:]).is_file():
         return Path(raw[1:]).read_text(encoding="utf-8")
     return raw
+
+
+def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int):
+    """Recursively split a blocked headless task into 2-4 incremental passes (zero cost if already accepted)."""
+    if not should_autosplit(out.end_reason, depth=depth, max_depth=max_depth):
+        return out
+    subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
+    if not subs:
+        return out
+    last = out
+    for idx, sub in enumerate(subs, 1):
+        sub_accept = build_sub_accept_cmd(ws, sub["accept_cmd"], sub["write_roots"], sub["required_symbols"])
+        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary="headless", accept=sub_accept, budget=budget, author="user", hooks=["minimap"])
+        store.set_status(sid, "approved", note="autosplit sub-slice")
+        last = run_item(store, model, sid, ws, rc, project=ws)
+        if last.end_reason != "accepted":
+            last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget)
+        if last.end_reason != "accepted":
+            return last
+    return last
 
 
 def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
@@ -79,6 +103,9 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
             ref_roots=ref_roots,
         )
         out = run_item(store, model, iid, ws, rc, project=ws)
+        if not getattr(args, "no_auto_split", False):
+            sdef = {"title": "Headless task", "goal": prompt_text, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
+            out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=getattr(args, "auto_split_depth", DEFAULT_AUTOSPLIT_DEPTH), ref_roots=ref_roots, budget=args.budget)
         summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
         payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary}
         print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
