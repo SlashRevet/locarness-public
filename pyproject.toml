@@ -1,6 +1,6 @@
 [project]
 name = "locarness"
-version = "0.0.1"
+version = "0.2.0"
 description = "Local stateless coding harness: one continuous chat, a database backbone, a context feeder"
 requires-python = ">=3.12"
 dependencies = [

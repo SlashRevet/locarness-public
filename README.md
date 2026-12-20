@@ -36,6 +36,7 @@ flowchart LR
 | Mode | Best For | Setup |
 |---|---|---|
 | **CLI (`lc`)** | Single-task runs, scripts, CI, or reproducing benchmarks | `bash scripts/setup.sh` + any `/v1` server (`--base-url`) |
+| **Headless Container (`lc headless`)** | External harness benchmarks & CI containers (no Docker-in-Docker) | `lc headless --prompt ... --base-url ... --model ... --local-exec` |
 | **IDE MCP (`locarness-slice-mcp`)** | Pairing Claude Code / Cursor / Codex with a local coder (`~1,551` tok schema) | Add `locarness-slice-mcp` to your IDE's MCP config |
 | **100% Local Single-GPU** | Running planner + coder on one 12–16 GB GPU | Add `[planner]` + `[coder]` to `~/.config/locarness/slice.toml` |
 
@@ -66,7 +67,7 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 | **Run 2** (full ROM, after generalized fixes) | `27B Q2` (No-Think) | **884 / 885** solo → **885 / 885** (`100%`) | `6,469/6,477` valid tool calls (`99.88%`), `0` regressions, `52,869` LOC C11, `6.65 h` |
 | **Control** (Thinking ON, Wave 887) | `27B Q2` (Think ON) | **0 / 1** (`BLOCKED`) | `0/2` tool calls, `804.4s` (No-Think solved it in `57.7s` / `6` steps) |
 | **Autonomous bring-up** | `27B Q2` → `Qwen4-35B-A3B` | `119/119` GCC-14 · `103/126` stubs · `3/3` runtime | `27B Q2` healed 3 crashes (`DMA3` active); `Qwen4` went `8/8` (`OAM=82–100`) |
-| **Greenfield ARMv4T recompiler** | `27B Q2` / `Qwen4-35B-A3B` | **3 / 3** hardware slices (`1,043` LOC, `5m 39s`) | `Bus`, `PPU`, `DMA/SWI` passed 1st try; Slice 1 (ISA bit-encoding) blocked both |
+| **Greenfield ARMv4T recompiler** | `27B Q2` (No-Think) + `read_ref` + `autosplit.py` | **7 / 7 (`100%`)** self-planned slices (`3,274` LOC, `1h 06m`) | Zero human slicing/code; auto-split recovered `Slice 1` (4/4) & `Slice 4` (2/2) *(scaffold only; live CPU loop next)* |
 
 > Full rig specs, run explanations, tool-call/token breakdowns, generalized fixes, ceilings & footnotes: **[docs/GBA_RECOMPILE_BENCHMARK.md](docs/GBA_RECOMPILE_BENCHMARK.md)**.
 

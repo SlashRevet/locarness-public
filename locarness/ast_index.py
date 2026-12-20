@@ -28,9 +28,9 @@ _LANG_DECLS: dict[str, re.Pattern[str]] = {
     ".ts": re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(function|class|interface|type)\s+([A-Za-z_]\w*)"),
     ".tsx": re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(function|class|interface|type)\s+([A-Za-z_]\w*)"),
     ".c": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?(?:struct\s+|enum\s+)?[A-Za-z_][\w\s\*]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*\{"),
-    ".h": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?(?:struct\s+|enum\s+)?[A-Za-z_][\w\s\*]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*\{"),
+    ".h": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?(?:struct\s+|enum\s+)?[A-Za-z_][\w\s\*]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*[\{;]"),
     ".cpp": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?[A-Za-z_][\w\s\*:<>&]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*\{"),
-    ".hpp": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?[A-Za-z_][\w\s\*:<>&]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*\{"),
+    ".hpp": re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?[A-Za-z_][\w\s\*:<>&]+?\b([A-Za-z_]\w*)\s*\([^;]*\)\s*[\{;]"),
 }
 _SKIP_CALLS = {"if", "for", "while", "switch", "match", "return", "sizeof", "catch", "elif", "with", "assert"}
 

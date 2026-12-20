@@ -1,0 +1,87 @@
+"""Headless one-shot CLI entrypoint (`lc headless`) for benchmark containers and CI.
+
+Satisfies external harness-evaluation requirements:
+- Custom OpenAI-compatible endpoint (`--base-url`, `--api-key` / `OPENAI_API_KEY`, `--model`)
+- Headless execution from a prompt with zero approval prompts (`--prompt`)
+- Runs tools directly inside the task's container when `--local-exec` is set (no nested Docker)
+- Explicit model limits (`--context`, `--max-output`)
+- Offline-safe: zero telemetry, zero update checks, zero external services beyond the endpoint.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+from .config import init_workspace
+from .llm import OpenAICompatModel
+from .run import run_item
+from .run_types import RunConfig
+from .store import Store
+
+
+def add_parsers(sub) -> None:
+    p = sub.add_parser("headless", help="run a task headlessly from a prompt against any OpenAI-compatible endpoint")
+    p.add_argument("--prompt", required=True, help="task prompt (or @path/to/prompt.txt)")
+    p.add_argument("--workspace", default=".", help="workspace directory (default: current dir)")
+    p.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:1234/v1"))
+    p.add_argument("--api-key", default=os.environ.get("OPENAI_API_KEY", "not-needed"))
+    p.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "locarness"))
+    p.add_argument("--context", type=int, default=16384, help="model context window tokens")
+    p.add_argument("--max-output", type=int, default=4096, help="max output tokens per step")
+    p.add_argument("--accept", default="true", help="acceptance shell command (default: true)")
+    p.add_argument("--budget", type=int, default=24, help="max step budget")
+    p.add_argument("--write-roots", default=".", help="comma-separated writable roots (default: .)")
+    p.add_argument("--ref-roots", default="", help="optional comma-separated read-only reference manual roots")
+    p.add_argument("--local-exec", action="store_true", help="run commands directly in the container (no nested Docker)")
+    p.add_argument("--enable-find-symbol", action="store_true", help="enable AST-first find_symbol tool")
+    p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
+    p.add_argument("--json", action="store_true", dest="as_json", help="print machine-readable JSON result")
+
+
+def _load_prompt(raw: str) -> str:
+    if raw.startswith("@") and Path(raw[1:]).is_file():
+        return Path(raw[1:]).read_text(encoding="utf-8")
+    return raw
+
+
+def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
+    """Execute one task headlessly without approval prompts; returns 0 on accepted else 1."""
+    ws = Path(args.workspace).resolve()
+    init_workspace(ws)
+    store = Store(ws / ".locarness" / "project.db")
+    try:
+        if not any(d["tag"] == "headless" for d in store.domains()):
+            store.add_domain("headless", "Headless run", kind="code")
+        prompt_text = _load_prompt(args.prompt)
+        roots = [r.strip() for r in args.write_roots.split(",") if r.strip()] or ["."]
+        ref_roots = [r.strip() for r in args.ref_roots.split(",") if r.strip()] if args.ref_roots else []
+        iid = store.add_item(
+            "Headless task", prompt_text, primary="headless",
+            accept=args.accept, budget=args.budget, author="user", hooks=["minimap"],
+        )
+        store.set_status(iid, "approved", note="headless auto-approved")
+        model = model_override or OpenAICompatModel(
+            args.model, args.base_url, api_key=args.api_key or "not-needed", thinking=args.thinking,
+        )
+        rc = RunConfig(
+            write_roots=roots,
+            protected=[".git", ".locarness"] + ref_roots,
+            show_roots=roots,
+            list_roots=["."],
+            context_tokens=args.context,
+            max_output_tokens=args.max_output,
+            accept_must_fail=(args.accept.strip() != "true"),
+            git=False,
+            sandbox_local_exec=args.local_exec,
+            enable_find_symbol=args.enable_find_symbol,
+            ref_roots=ref_roots,
+        )
+        out = run_item(store, model, iid, ws, rc, project=ws)
+        summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
+        payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary}
+        print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
+        return 0 if out.end_reason == "accepted" else 1
+    finally:
+        store.close()

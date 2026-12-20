@@ -47,6 +47,7 @@ from .cli_candidates import cmd_candidates
 from .cli_door import COMMANDS as DOOR_COMMANDS
 from .cli_delegated import cmd_checkouts, cmd_delegated, cmd_review_done, cmd_take
 from .cli_escalate import cmd_escalate
+from .cli_headless import cmd_headless
 from .cli_goals import add_with_record, cmd_goals
 from .cli_parsers import lc_parser
 from .service import Harness
@@ -278,7 +279,7 @@ def _cmd_stats(a: argparse.Namespace, store: Store) -> None:
 
 
 # -- dispatch: one handler per command; what each needs opened first --------------------------------------
-_WITHOUT_STORE = {"start": lambda a: _start(a.initial), "init": lambda a: _init(), "model": _cmd_model, "escalate": lambda a: cmd_escalate(a, _workspace()), **DOOR_COMMANDS}
+_WITHOUT_STORE = {"start": lambda a: _start(a.initial), "init": lambda a: _init(), "model": _cmd_model, "escalate": lambda a: cmd_escalate(a, _workspace()), "headless": lambda a: cmd_headless(a), **DOOR_COMMANDS}
 _ON_HARNESS = {"approve": _cmd_approve, "runs": _cmd_runs, "run": _cmd_run, "goals": cmd_goals, "review-done": cmd_review_done, "delegated": cmd_delegated, "take": cmd_take, "checkouts": cmd_checkouts}
 _ON_STORE = {
     "domain": _cmd_domain, "say": _cmd_say, "resolve": _cmd_resolve, "record": _cmd_record, "supersede": _cmd_supersede, "show": _cmd_show,

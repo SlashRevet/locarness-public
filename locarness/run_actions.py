@@ -15,6 +15,7 @@ from pathlib import Path
 from .editcheck import apply_edit, missing_methods, refusal
 from .editplace import closest_place, named_places
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
+from .find_symbol import find_symbol
 from .refbook import read_ref
 from .run_types import EDITS, RunRefused, StepView
 from .sandbox import clip, run_in_sandbox
@@ -136,6 +137,8 @@ class RunActions:
             return self._grep(args["pattern"], args.get("path", "")), None
         if name == "read_ref":
             return read_ref(self.ws, self.cfg.ref_roots, args.get("query", "")), None
+        if name == "find_symbol":
+            return find_symbol(self.ws, args["name"], args.get("scope", "")), None
         if name in EDITS:
             return self._edit(name, args, step_id)
         if name == "run_tests":

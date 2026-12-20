@@ -123,6 +123,18 @@ def docker_args(cmd: str, workdir: Path, name: str, *, timeout: int, image: str,
     return args + ["--entrypoint", "sh", image, "-c", f"timeout {timeout} sh -c {_quote(cmd)}"]
 
 
+def _run_local(cmd: str, workdir: Path, timeout: int, env: dict[str, str]) -> CmdResult:
+    """Run `cmd` directly in `workdir` (for headless execution inside an already-isolated container)."""
+    child_env = {**os.environ, **env} if env else None
+    t0 = time.monotonic()
+    try:
+        p = subprocess.run(["sh", "-c", cmd], cwd=str(workdir), capture_output=True, text=True, timeout=timeout, env=child_env)
+        return CmdResult(p.returncode, (p.stdout or "") + (p.stderr or ""), time.monotonic() - t0, False)
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return CmdResult(124, out, time.monotonic() - t0, True)
+
+
 def run_in_sandbox(
     cmd: str,
     workdir: Path,
@@ -134,6 +146,7 @@ def run_in_sandbox(
     cpus: int = DEFAULT_CPUS,
     mounts: tuple[Mount, ...] = (),  # D-221: [sandbox] mounts, read-only folders and at most one cache, for every call of the project
     env: dict[str, str] | None = None,  # D-221: [sandbox] env
+    local_exec: bool = False,  # opt-in for headless execution inside a benchmark task container (no nested Docker)
 ) -> CmdResult:
     """Run `cmd` with `sh -c` in a throwaway container, `workdir` mounted at /workspace.
 
@@ -142,8 +155,10 @@ def run_in_sandbox(
     hook reads one status line per goal, D-082), and each reader clips what it shows or stores
     (`FileView.keep` for the model, the evidence record in `RunActions._run_cmd`).
     """
-    name = f"locarness-{uuid.uuid4().hex[:12]}"
     env = env or {}
+    if local_exec:
+        return _run_local(cmd, workdir, timeout, env)
+    name = f"locarness-{uuid.uuid4().hex[:12]}"
     args = docker_args(cmd, workdir, name, timeout=timeout, image=image, read_only=read_only, memory=memory, cpus=cpus, mounts=mounts, env_names=tuple(env))
     child_env = {**os.environ, **env} if env else None
     t0 = time.monotonic()

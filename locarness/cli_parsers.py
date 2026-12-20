@@ -14,6 +14,7 @@ from .cli_door import add_parsers as add_door_parsers
 from .cli_delegated import add_parsers as add_delegated_parsers
 from .cli_escalate import add_parsers as add_escalate_parsers
 from .cli_goals import add_parsers as add_goals_parsers
+from .cli_headless import add_parsers as add_headless_parsers
 
 
 def lc_parser() -> argparse.ArgumentParser:
@@ -167,5 +168,5 @@ def _stats_parser(sub) -> None:
 _PARSER_BUILDERS = (
     _init_parser, _start_parser, _domain_parser, _say_parser, _resolve_parser, _record_parser, _supersede_parser,
     _show_parser, _item_parser, _status_parser, _search_parser, _chat_parser, _approve_parser, _model_parser,
-    _run_parser, _runs_parser, _link_parser, _review_parser, _reviewed_parser, _stats_parser, add_door_parsers, add_candidates_parsers, add_goals_parsers, add_delegated_parsers, add_escalate_parsers,
+    _run_parser, _runs_parser, _link_parser, _review_parser, _reviewed_parser, _stats_parser, add_door_parsers, add_candidates_parsers, add_goals_parsers, add_delegated_parsers, add_escalate_parsers, add_headless_parsers,
 )

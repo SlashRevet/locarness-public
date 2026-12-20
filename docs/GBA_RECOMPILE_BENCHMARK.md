@@ -113,11 +113,31 @@ To test whether giving local models read-only access to public hardware/ISA manu
 
 `read_ref` + split slices + symbolic bit-builders cut `27B Q2`'s bitmask errors by **~15×** (`59` → `4`), eliminated `read_part` paging (`17` → `0`), and brought `Qwen4-35B-A3B` down to **1 single inverted boolean assertion**.
 
+### Follow-Up Breakthrough: Model-Driven Incremental Auto-Split (`autosplit.py` + `read_ref`)
+
+Testing a third model family (`Muse-Glimmer-1.5-30B`, `UD-IQ2_XS` & `UD-Q3_K_XL`) confirmed that monolithic Slice 1 broke **all three families** (`Qwen3.8`, `Qwen4`, `Muse-Glimmer`). Rather than hand-slicing for the model, we added an opt-in **model-driven incremental auto-splitter** (`locarness/autosplit.py`): when any slice hits `budget`, `blocked`, or output-cutoff `error`, the model itself splits the blocked slice into 2–4 incremental passes on the same `write_roots` and `accept_cmd` (guided by the `ref_toc` manual index and actual-vs-expected failure prints).
+
+Re-running **`Qwen3.8-27B UD-Q2_K_XL`** (`9.15 GiB`, `12 GB` GPU, No-Think) from scratch on its **own untouched 7-slice self-plan** with `read_ref` + `autosplit.py` — **zero human slicing, zero human code**:
+
+| Slice (Untouched Model Self-Plan) | Result | Auto-Split Passes | GPU Time |
+|---|---|---:|---:|
+| **Slice 1/7: ARMv4T Decoder & Thumb Lifter** | **OK** *(recovered)* | `4 / 4` (`1.1`..`1.4`) | `26m 13s` |
+| **Slice 2/7: GBA Memory Bus** | **OK** *(1st try)* | — | `3m 49s` |
+| **Slice 3/7: ARM32/Thumb Static Lifter to C** | **OK** *(1st try)* | — | `5m 31s` |
+| **Slice 4/7: GBA PPU & 240×160 Framebuffer** | **OK** *(recovered)* | `2 / 2` (`4.1`..`4.2`) | `3m 58s` |
+| **Slice 5/7: DMA0–3 & BIOS SWI** | **OK** *(1st try)* | — | `4m 31s` |
+| **Slice 6/7: Headless Boot Runner** | **OK** *(1st try)* | — | `1m 49s` |
+| **Slice 7/7: PPM Frame Export & Integration** | **OK** *(1st try)* | — | `0m 44s` |
+| **Total (`Qwen3.8-27B Q2`, 12 GB VRAM)** | **`7 / 7` (`100%`)** | **`2 / 2` blocked recovered** | **`1h 06m 21s`** |
+
+- **Verified output:** **`3,274` LOC pure C11** across 21 files, `-Wall -Wextra` clean, loads all `8,388,608` bytes of `rom/game.gba` and writes a valid `240×160` `output.ppm`.
+- **Honest ceiling note:**[^autosplit] The model completed 100% of its own scaffold and unit tests without human intervention, **but `src/boot.c` does not yet execute the ROM's ARM/Thumb instructions on a live CPU loop** — live playable gameplay remains the next frontier.
+
 ---
 
 ## 7. Simpler Reproducible Workflow Today
 
-Our first end-to-end journey was iterative (Run 1 → diagnose 45 failures → export & harness upgrades → Run 2 → clean-build repair → stub wiring → runtime scaffold → `gdb` boot-heal). Because every discovery was folded back into general, opt-in tooling (`call_via` + Wave 0 prototypes, `project.db` rollback recovery, `forbid_large_rewrite_lines`, `enable_grep`, `lc escalate`, and `ACCEPT-0`-guarded self-planning), reproducing a full translation and bring-up now takes **far fewer steps** with **zero overhead** on normal single-task Locarness runs.
+Our first end-to-end journey was iterative (Run 1 → diagnose 45 failures → export & harness upgrades → Run 2 → clean-build repair → stub wiring → runtime scaffold → `gdb` boot-heal → greenfield `read_ref` + `autosplit.py`). Because every discovery was folded back into general, opt-in tooling (`call_via` + Wave 0 prototypes, `project.db` rollback recovery, `forbid_large_rewrite_lines`, `enable_grep`, AST-first `find_symbol`, `ref_roots` + `read_ref`, `autosplit.py`, `swarm_sched.py`, 4-stage `pipeline.py`, `lc escalate`, and container-native `lc headless --local-exec`), reproducing a full translation or greenfield build now takes **far fewer steps** with **zero overhead** on normal single-task Locarness runs.
 
 ---
 
@@ -125,3 +145,4 @@ Our first end-to-end journey was iterative (Run 1 → diagnose 45 failures → e
 [^f042]: The single function `27B Q2` did not close solo (`fn_080080fa`, failure `F-042`) was resolved in `10s` via `lc escalate apply F-042`: an external advisor returned targeted repair guidance and `Qwen3.8-27B Q2` executed every surgical `replace` edit itself under the immutable verification gate.
 [^refdiff]: Diffed against an independent reference decompilation across `471` overlapping functions: `158` exact logic match (`33.5%`) + `71` style-equivalent (`15.1%`) = `48.6%` logic-matching.
 [^ghidra]: Raw Ghidra C is lossy pseudocode (drops ARM `CPSR` condition flags, `SWI` BIOS semantics, `unaff_r4/r5` register state, and 32-bit pointer aliasing). Booting a commercial GBA title all the way to a playable title screen requires an instruction-level static recompiler (such as `gbarecomp`), not raw Ghidra C.
+[^autosplit]: Audit of the `7/7` `autosplit.py` build: every self-planned module (`decoder`, `bus`, `lifter`, `ppu`, `dma/swi`, `boot`, `ppm`) compiles cleanly and passes its `ACCEPT-0` unit tests, and `boot.c` loads the 8 MB ROM and runs 60 DMA+PPU frames to `output.ppm`; wiring a live ARMv4T fetch/execute loop, BIOS IRQ/SWI decompression, Mode 4/0+OAM PPU rendering, and an SDL2 window is the next milestone for playable Linux gameplay.

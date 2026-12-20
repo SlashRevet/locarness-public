@@ -54,6 +54,7 @@ from .run_actions import RunActions
 from .reply_forms import reply_form
 from .step_turns import Asked, ask_step, step_turns
 from .run_prompt import PromptBuilder, system_text
+from .find_symbol import FIND_SYMBOL_ACTION
 from .refbook import REF_ACTION
 from .run_types import ACTIONS, EDITS, GREP_ACTION, RunConfig, RunOutcome, RunRefused, StepView
 from .sandbox import clip
@@ -100,7 +101,7 @@ class Run(RunActions):
         shown = (cfg.show_roots or cfg.write_roots) + self.hooks.write_roots() + self.hooks.show_roots()
         self.view = make_view(cfg.file_view, self.ws, shown, cfg)
         self._rank_view(cfg)
-        extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([REF_ACTION] if cfg.ref_roots else [])
+        extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([FIND_SYMBOL_ACTION] if cfg.enable_find_symbol else []) + ([REF_ACTION] if cfg.ref_roots else [])
         self.actions = ACTIONS + extra
         self.schema = self.form.schema(self.actions)  # REPLY-run: D-013's action schema for json, None for template
         self.write_roots = cfg.write_roots + self.hooks.write_roots()

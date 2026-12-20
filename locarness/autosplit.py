@@ -1,0 +1,116 @@
+"""Opt-in model-driven incremental auto-splitter for blocked slices (`autosplit.py`).
+
+When a slice blocks on `budget` or `blocked` (e.g. LOOP-5), asks the local model itself (1-shot
+JSON schema) to break that single slice into 2-4 tiny incremental passes (skeleton -> detail ->
+polish) on the same `write_roots` and immutable `accept_cmd`, each gated by new `required_symbols`
+so `ACCEPT-0` stays enforced. Zero overhead on slices that pass normally.
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+AUTOSPLIT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "sub_slices": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "goal": {"type": "string"},
+                    "required_symbols": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["title", "goal", "required_symbols"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["sub_slices"],
+    "additionalProperties": False,
+}
+
+
+def should_autosplit(end_reason: str) -> bool:
+    """Trigger auto-split when a slice blocks on budget, stall, or token-cutoff error."""
+    return end_reason in ("budget", "blocked", "error")
+
+
+def build_sub_accept_cmd(
+    ws: Path,
+    base_accept: str,
+    write_roots: list[str],
+    required_symbols: list[str],
+) -> str:
+    """Guard `base_accept` with non-empty new-file checks and `required_symbols` grep checks."""
+    guards: list[str] = [f"test -s {r}" for r in write_roots if not (ws / r).exists()]
+    for sym in required_symbols:
+        clean = sym.strip()
+        if clean:
+            guards.append(
+                f'grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
+                "--exclude-dir=build --exclude-dir=rom"
+            )
+    if not guards:
+        return base_accept
+    return " && ".join(guards) + f" && ({base_accept})"
+
+
+def propose_sub_slices(
+    model: Any, slice_def: dict[str, Any], failure_summary: str = "", *, max_parts: int = 4, ref_toc_text: str = "",
+) -> list[dict[str, Any]]:
+    """Ask `model` (1-shot JSON) to split a blocked slice into 2..`max_parts` incremental passes."""
+    title, goal = str(slice_def.get("title") or ""), str(slice_def.get("goal") or "")
+    roots, base_accept = list(slice_def.get("write_roots") or []), str(slice_def.get("accept_cmd") or "")
+    req_syms = list(slice_def.get("required_symbols") or [])
+
+    ref_block = f"\n{ref_toc_text}\nUse the exact section names/terminology from the reference manuals above; do NOT invent bit positions or format names.\n" if ref_toc_text else ""
+    prompt = (
+        f"The following slice blocked before finishing:\n"
+        f"- Title: {title}\n"
+        f"- Goal: {goal}\n"
+        f"- Files: {roots}\n"
+        f"- Required final symbols: {req_syms}\n"
+        f"- Failure summary: {(failure_summary or 'budget exhausted')[:600]}\n"
+        f"{ref_block}\n"
+        f"Split this ONE slice into 2 to {max_parts} tiny, incremental passes on the SAME files:\n"
+        "- Pass 1 creates a minimal compiling skeleton + first subset of behavior + strict assert() unit tests.\n"
+        "- Each later pass extends the existing files with the next subset + new unit tests while keeping earlier tests passing.\n"
+        "- The final pass must satisfy ALL required final symbols.\n"
+        "- Give each pass 1-2 unique new `required_symbols` (e.g. a new test function name or target symbol) that do NOT exist before that pass.\n"
+        "- Keep each pass small (~40-80 lines of new code).\n"
+        "- In each pass's `goal`, note that new test files listed in `write_roots` may be edited to fix genuine test-input typos, binary/bitfield test inputs should use symbolic bit-shift expressions, and failed assertions should print actual vs expected values before aborting.\n"
+    )
+    resp = model.complete(
+        [
+            {"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
+            {"role": "user", "content": prompt},
+        ],
+        schema=AUTOSPLIT_SCHEMA,
+        max_tokens=2048,
+    )
+    data = json.loads((resp.text or "").strip())
+    raw = data.get("sub_slices") or []
+    out: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw[:max_parts], 1):
+        sub_title = str(item.get("title") or f"{title} (Part {idx})").strip()
+        sub_goal = str(item.get("goal") or "").strip()
+        sub_syms = [str(s).strip() for s in (item.get("required_symbols") or []) if str(s).strip()]
+        if not sub_goal:
+            continue
+        if idx == len(raw[:max_parts]):
+            for rs in req_syms:
+                if rs not in sub_syms:
+                    sub_syms.append(rs)
+        out.append({
+            "title": sub_title,
+            "goal": sub_goal,
+            "write_roots": list(roots),
+            "required_symbols": sub_syms,
+            "accept_cmd": base_accept,
+        })
+    return out if len(out) >= 2 else []

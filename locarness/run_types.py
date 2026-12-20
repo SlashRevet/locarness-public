@@ -50,6 +50,7 @@ class RunConfig:
     sandbox_cpus: int = 2  # D-108: the container's CPU cap
     sandbox_mounts: tuple = ()  # D-221: [sandbox] mounts (sandbox.Mount): host folders read-only and at most one cache folder writable, for every sandbox call of the project; off: ()
     sandbox_env: dict[str, str] = field(default_factory=dict)  # D-221: [sandbox] env; off: {}
+    sandbox_local_exec: bool = False  # opt-in for headless execution inside a benchmark task container (no nested Docker)
     git: bool | None = None  # None: use git when the workspace is a repository
     accept_must_fail: bool = True  # ACCEPT-0: refuse a run whose acceptance already passes
     gates: list[str] = field(default_factory=list)  # GATE-1: commands run in order before the acceptance
@@ -72,12 +73,13 @@ class RunConfig:
     file_view: str = "whole"  # VIEW-1 (D-072): which FileView shows files and answers reads; "whole" since D-076, "clipped" = before; "edited" = D-096 (dark until screened: an own-edited file whole up to twice file_clip)
     forbid_large_rewrite_lines: int = 0  # opt-in guard: refuse full `write_file` overwrite on existing files >= N lines; forces surgical `replace`
     enable_grep: bool = False  # opt-in bounded cross-file `grep` action (max 15 hits, never blows context)
+    enable_find_symbol: bool = False  # opt-in AST-first `find_symbol` action with scoped grep fallback
     ref_roots: list[str] = field(default_factory=list)  # opt-in read-only reference manuals (`read_ref` + compact TOC)
 
     @property
     def sandbox(self) -> dict:
         """The sandbox's settings for one call (D-221): the keywords `run_in_sandbox` takes, from one place, so no call of the project forgets the mounts or the variables."""
-        return {"image": self.sandbox_image, "memory": self.sandbox_memory, "cpus": self.sandbox_cpus, "mounts": tuple(self.sandbox_mounts), "env": dict(self.sandbox_env)}
+        return {"image": self.sandbox_image, "memory": self.sandbox_memory, "cpus": self.sandbox_cpus, "mounts": tuple(self.sandbox_mounts), "env": dict(self.sandbox_env), "local_exec": self.sandbox_local_exec}
 
 
 class RunRefused(StoreError):
