@@ -60,7 +60,10 @@ def _scoped_grep(ws: Path, pattern: str, scope: str, max_hits: int = 15) -> str:
                 if len(hits) >= max_hits:
                     return "[grep fallback — no AST symbol matched]\n" + "\n".join(hits) + f"\n... (capped at {max_hits} hits)"
     if not hits:
-        return f"no AST symbol or text match for {pattern!r}"
+        return (
+            f"no AST symbol or text match for {pattern!r} "
+            "(not defined yet — implement it in your writable files or check spelling; do not re-query the same missing name)"
+        )
     return "[grep fallback — no AST symbol matched]\n" + "\n".join(hits)
 
 

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable
 
 from .actions import Action
-from .namespan import MEMBER_KINDS, definitions, not_found, rust_span
+from .namespan import C_EXTS, MEMBER_KINDS, c_span, definitions, not_found, rust_span
 from .run_types import StepView
 from .sandbox import clip
 from .workspace import dir_entries, files_under, read_text
@@ -337,7 +337,7 @@ def read_part(rel: str, text: str, part: str, cap: int, numbered: bool = False) 
         if b > len(lines):  # VIEW-1-range: a range past the end answers the lines that exist (L3 on RustProject: a refusal cost a step)
             note, b = f"{rel} has {len(lines)} lines, so `{part}` ends there; ", len(lines)
     else:
-        span = _span_of(text, part) if rel.endswith(".py") else rust_span(text, part) if rel.endswith(".rs") else None
+        span = _span_of(text, part) if rel.endswith(".py") else rust_span(text, part) if rel.endswith(".rs") else c_span(text, part) if rel.endswith(C_EXTS) else None
         if span is None and not rel.endswith(".py"):  # LOOKUP-1 (D-123): never "none" from a reader that cannot read the file
             return not_found(rel, text, part)
         if span is None:

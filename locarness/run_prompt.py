@@ -45,6 +45,7 @@ Rules:
 - The current content of the files is shown below on each step; read_file is for other files.
 - Prefer `replace` for small changes; `write_file` for new files or rewrites; `append_file` to write a long file in several parts.
 - Run the tests before you call `done`.
+- Never satisfy a test or goal with hardcoded/synthetic fallback data, stubbed return values, or skipped checks; the real implementation must produce the result (if something is missing, use `to_plan` and explain).
 - Decisions listed below are binding. If the task conflicts with one, use `to_plan` and explain.
 {extra_rules}"""
 

@@ -17,7 +17,10 @@ import ast
 import re
 
 RUST_KINDS = "fn, struct, enum, trait, impl, type, const, static, mod, macro_rules!"
+C_EXTS = (".c", ".h", ".cc", ".cpp", ".hpp")
 MAX_LINES_LISTED = 12
+_C_KW = {"if", "for", "while", "switch", "else", "return", "sizeof", "typeof"}
+_C_FN = re.compile(r"^(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?(?:unsigned\s+|signed\s+)?(?:struct\s+|enum\s+)?[A-Za-z_][\w\s\*]+?\b([A-Za-z_]\w*)\s*\([^;]*$")
 
 _RUST_DEF = r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:(?:default|async|const|unsafe|extern\s+\"[^\"]*\")\s+)*(?:fn|struct|enum|trait|type|const|static|mod|union)\s+{name}\b"
 _RUST_MACRO = r"^\s*macro_rules!\s+{name}\b"
@@ -63,7 +66,40 @@ def definitions(rel: str, text: str) -> list[tuple[str, str, int, int, bool]]:
     the trait's visibility, so it is not marked); dunders (`__init__`) left out; any other language: [] (no reader)."""
     if rel.endswith(".py"):
         return _py_definitions(text)
-    return rust_definitions(text) if rel.endswith(".rs") else []
+    if rel.endswith(".rs"):
+        return rust_definitions(text)
+    return c_definitions(text) if rel.endswith(C_EXTS) else []
+
+
+def c_definitions(text: str) -> list[tuple[str, str, int, int, bool]]:
+    """Top-level C/C++ function definitions with 1-based brace spans for `defs_line` and `read_part`."""
+    lines, out, i = text.splitlines(), [], 0
+    while i < len(lines):
+        line = lines[i]
+        if not line or line[0].isspace() or line.startswith(("#", "/", "*")):
+            i += 1
+            continue
+        m = _C_FN.match(line)
+        if m and m.group(1) not in _C_KW:
+            name = m.group(1)
+            j = i
+            while j < min(len(lines), i + 6) and "{" not in _code_chars(lines[j]) and ";" not in _code_chars(lines[j]):
+                j += 1
+            if j < len(lines) and "{" in _code_chars(lines[j]):
+                end = _block_end(lines, i)
+                out.append((name, "function", i + 1, end + 1, line.startswith("static ")))
+                i = end + 1
+                continue
+        i += 1
+    return out
+
+
+def c_span(text: str, name: str) -> tuple[int, int] | None:
+    """1-based lines of the C/C++ function `name`, None if not defined."""
+    for n, _k, a, b, _priv in c_definitions(text):
+        if n == name:
+            return a, b
+    return None
 
 
 def rust_definitions(text: str) -> list[tuple[str, str, int, int, bool]]:
@@ -194,4 +230,4 @@ def _code_chars(line: str) -> str:
     return _SKIP.sub(" ", line)
 
 
-__all__ = ["MEMBER_KINDS", "RUST_KINDS", "definitions", "is_private", "not_found", "occurrences", "rust_definitions", "rust_members", "rust_span"]
+__all__ = ["C_EXTS", "MEMBER_KINDS", "RUST_KINDS", "c_definitions", "c_span", "definitions", "is_private", "not_found", "occurrences", "rust_definitions", "rust_members", "rust_span"]

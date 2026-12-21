@@ -50,13 +50,16 @@ def build_sub_accept_cmd(
     required_symbols: list[str],
 ) -> str:
     """Guard `base_accept` with non-empty new-file checks and `required_symbols` grep checks."""
-    guards: list[str] = [f"test -s {r}" for r in write_roots if not (ws / r).exists()]
+    guards: list[str] = [
+        f'(test -s {r} || (echo "MISSING non-empty file: {r}" >&2; exit 1))'
+        for r in write_roots if not (ws / r).exists()
+    ]
     for sym in required_symbols:
         clean = sym.strip()
         if clean:
             guards.append(
-                f'grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
-                "--exclude-dir=build --exclude-dir=rom"
+                f'(grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
+                f'--exclude-dir=build --exclude-dir=rom || (echo "MISSING required symbol: {clean}" >&2; exit 1))'
             )
     if not guards:
         return base_accept
