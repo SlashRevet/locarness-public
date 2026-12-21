@@ -15,6 +15,7 @@ from . import gitops, lmstudio
 from .ast_index import init_ast_anchors
 from .escalation import write_escalation_bundle
 from .repair import post_slice_phase2
+from .scope_heal import normalize_write_roots
 from .slice_decisions import governing_decisions_for_files
 from .slice_state import (
     check_goal_write_roots,
@@ -299,7 +300,10 @@ def _run_slice_loop(
                 goal_text += "\n\nGoverning decisions for these files (obey unless superseded):\n" + "\n".join(f"- {g}" for g in gov)
             item_id = store.add_item(s["title"], goal_text, primary="slice", accept=s["accept_cmd"], budget=cfg.budget, author="user", hooks=["minimap"])
             store.set_status(item_id, "approved", note=f"approved via slice-mcp ({chosen})")
-            rc = replace(cfg.run_config(), write_roots=list(s["write_roots"]), show_roots=None, list_roots=list(base_cfg.write_roots))
+            base_rc = cfg.run_config()
+            s_roots = normalize_write_roots(ws, list(s["write_roots"]), s["accept_cmd"], base_rc.protected)
+            s["write_roots"] = s_roots
+            rc = replace(base_rc, write_roots=s_roots, show_roots=None, list_roots=list(base_cfg.write_roots))
             if s.get("test_timeout"):
                 rc = replace(rc, sandbox={**rc.sandbox, "timeout": int(s["test_timeout"])})
             if ctx_override:

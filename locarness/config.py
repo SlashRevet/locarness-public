@@ -118,6 +118,7 @@ class Config:
     test_timeout: int = 120
     sandbox_mounts: tuple = ()  # D-221: [sandbox] mounts, host folders into every sandbox call: read-only anywhere, at most one writable under ~/.cache/locarness/
     sandbox_env: dict[str, str] = field(default_factory=dict)  # D-221: [sandbox] env
+    sandbox_local_exec: bool = False  # [sandbox] local_exec = true opts out of Docker and runs commands directly on host
     checkout: str = "workspace"  # D-221: [run] checkout, "workspace" (the project's own working tree) | "worktree" (an item's run in a git worktree of its own); run_folder.FOLDERS
     spec_file: str = ""
     budget: int = 30
@@ -152,6 +153,7 @@ class Config:
             sandbox_image=self.sandbox_image, sandbox_memory=self.sandbox_memory, sandbox_cpus=self.sandbox_cpus,
             test_timeout=self.test_timeout,
             sandbox_mounts=self.sandbox_mounts, sandbox_env=self.sandbox_env,  # D-221
+            sandbox_local_exec=self.sandbox_local_exec,
         )
 
     def cap(self, thinking: bool) -> int:
@@ -228,6 +230,7 @@ def load_config(workspace: Path) -> Config:
     cfg.sandbox_cpus = int(sb.get("cpus", cfg.sandbox_cpus))
     cfg.test_timeout = int(sb.get("test_timeout", cfg.test_timeout))
     cfg.sandbox_mounts, cfg.sandbox_env = parse_mounts(sb.get("mounts", []), sb.get("env", {}))  # D-221: checked at load; a host folder's existence at each call
+    cfg.sandbox_local_exec = bool(sb.get("local_exec", cfg.sandbox_local_exec))
     cfg.checkout = run_folder(str(r.get("checkout", cfg.checkout))).name  # D-221: an unknown name fails at load
     dec = data.get("decisions", {})
     cfg.decisions_file = dec.get("file", cfg.decisions_file)

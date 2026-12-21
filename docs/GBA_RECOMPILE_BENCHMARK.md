@@ -15,10 +15,17 @@
 | **Target Binary (User-Supplied)** | *Dragon Ball Z: The Legacy of Goku* — Game Boy Advance, **US retail ROM** (`8 MB`, ARMv4T / ARM32 + Thumb)[^rom] |
 | **Verification Gate** | Per-wave C11 compile (`gcc -std=c11`) + symbol linkage check (`nm` strong global `T fn_*`) + full smoke test (`make test`), zero regressions tolerated |
 
-### Minimal Prompts Given to the Model
+### Exact Prompts Used & When (5 Prompts Total)
 
-- **Full-ROM decompilation (Run 1 & Run 2):** *"Decompile this ROM using Ghidra and Locarness."* — nothing else. No game-specific rules, no manual hints, and no hand-written C.
-- **Greenfield ARMv4T recompiler follow-up:** Fresh workspace containing only `rom/game.gba` + a single paragraph asking the model to self-plan 6–8 unit-tested slices in dependency order (Bus/ROM/RAM, DMA0–3, BIOS SWI, ARM32/Thumb decoder & C lifter, 240×160 PPU, headless boot runner + PPM export).
+| # | Path & Stage | When Used | Prompt Given to `27B Q2` |
+|---|---|---|---|
+| **P1** | **Path A — Ghidra Decompile** (Run 1 & Run 2) | Start of full-ROM decompile; **re-run unchanged** for Run 2 (`885/885`) after generic exporter/harness fixes | *"Decompile this ROM using Ghidra and Locarness."* |
+| **P2** | **Path A — Linux Bring-Up** | After `885/885` compiled & linked, to push toward running on Linux | *"Here is a repo from a GBA game, make it run on Linux."* |
+| **P3** | **Path B — Greenfield Wave 1** (fresh workspace, `rom/game.gba` + `docs/refs/`) | After Path A proved raw Ghidra C is too lossy for full boot | Single paragraph asking the model to self-plan 6–8 unit-tested C11 slices (Bus/ROM/RAM, DMA0–3, BIOS SWI, ARM32/Thumb decoder & C lifter, 240×160 PPU, headless boot runner + PPM export) |
+| **P4** | **Path B — Greenfield Wave 2** | After Wave 1 cleared `7/7` as a scaffold (loaded ROM, didn't execute instructions) | Single paragraph asking the model to upgrade the workspace to real CPU/Bus/DMA/228-scanline IRQ/BIOS SWI (`LZ77`, `Huff`, `RL`, `CpuSet`, `Div`, `Sqrt`)/Mode 4+0+128 OAM PPU + real boot verification |
+| **P5** | **Path B — Greenfield Wave 3** | After Wave 2 built all subsystems independently and linked all 9 `.c` files | Single paragraph asking the model to finish ARM32 + Thumb16 `cpu_step`, wire `swi_dispatch` → `bios.c`, finish `ppu_scanline`, and boot `rom/game.gba` (`>50,000` insns, VBlank IRQs, non-blank `output.ppm`) |
+
+> **What remained 100% untouched:** Zero human slicing and zero human C code across every single wave — `27B Q2` planned all 21 greenfield slices and wrote every line of C11 itself.
 
 ---
 
@@ -132,6 +139,16 @@ Re-running **`Qwen3.8-27B UD-Q2_K_XL`** (`9.15 GiB`, `12 GB` GPU, No-Think) from
 
 - **Verified output:** **`3,274` LOC pure C11** across 21 files, `-Wall -Wextra` clean, loads all `8,388,608` bytes of `rom/game.gba` and writes a valid `240×160` `output.ppm`.
 - **Honest ceiling note:**[^autosplit] The model completed 100% of its own scaffold and unit tests without human intervention, **but `src/boot.c` does not yet execute the ROM's ARM/Thumb instructions on a live CPU loop** — live playable gameplay remains the next frontier.
+
+### Verbatim Model Self-Plan Slice History (Waves 1–3, Untouched)
+
+Showing the exact slices `Qwen3.8-27B Q2` (`12 GB` VRAM, No-Think) planned on its own from Prompts **P3**, **P4**, and **P5** illustrates how well a 2-bit model decomposes a complex systems architecture in dependency order:
+
+| Wave (Prompt) | Model's Untouched 7-Slice Plan | Outcome |
+|---|---|---|
+| **Wave 1** (**P3** — Scaffold) | 1. ARMv4T Instruction Decoder & Thumb Lifter · 2. GBA Memory Bus & ROM/RAM Mappings · 3. ARM32/Thumb Static Lifter to C · 4. GBA PPU & 240×160 Framebuffer · 5. DMA0–3 & BIOS SWI Emulation · 6. Headless Boot Runner & ROM Loader · 7. PPM Frame Export & Integration Test | **`7 / 7` (`100%`)** (`3,274` LOC C11, `1h 06m`; `autosplit` recovered Slices 1 & 4) |
+| **Wave 2** (**P4** — Subsystems) | 1. ARMv4T Core: Decode, Barrel Shifter & SWI Dispatch · 2. GBA Memory Map, IO Hooks & Live DMA0–3 · 3. 228-Scanline Frame Timing & BIOS IRQ Dispatch · 4. Real GBA BIOS SWIs: CpuSet, Div, Sqrt & Decompression · 5. PPU: BGR555 Mode 4 + BG2 Affine & Tiled Modes 0/1 · 6. PPU: 128 OAM Sprites & PPM Export · 7. End-to-End Boot: Execute `rom/game.gba` & Verify Frames | **`5 / 7` full + partials on 5 & 7** (`17` committed passes; all 9 `.c` files compile & link cleanly under `-Wall -Wextra`) |
+| **Wave 3** (**P5** — Live CPU & Boot) | 1. ARMv4T Core Decode & ALU Execution (`cpu_step`) · 2. ARMv4T Memory & Branch Execution · 3. Thumb16 Instruction Set Execution · 4. BIOS SWI Dispatch & Integration · 5. PPU Scanline Composition (Mode 4 & Mode 0) · 6. Boot Sequence & ROM Execution Loop · 7. End-to-End Integration & PPM Output | **Slices 1, 2, and 4 passed 1st try** once `scope_heal.py` landed; Slices 3, 5, 6, 7 in progress |
 
 ---
 

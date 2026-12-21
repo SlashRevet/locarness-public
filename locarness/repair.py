@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .ast_index import index_workspace, load_ast_anchors, slice_ast_context
+from .scope_heal import apply_scope_heal
 from .slice_decisions import log_decision, query_decisions
 
 FAILURES_FILE = ".locarness/failures.json"
@@ -299,6 +300,9 @@ def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, ch
     inv_steps = sum(1 for r in step_rows if not r["valid"])
     loop_info = detect_loop_collapse(step_rows, step_results)
     repair_rc, adapted = adapt_repair_config(rc, step_results, invalid_steps=inv_steps, step_rows=step_rows)
+    repair_rc, widened = apply_scope_heal(ws, repair_rc, slice_def, [dict(r) for r in step_rows])
+    if widened:
+        adapted.append(f"widened_write_roots:{','.join(widened)}")
     if is_dataclass(repair_rc) and not isinstance(repair_rc, type) and hasattr(repair_rc, "accept_must_fail"):
         repair_rc = replace(repair_rc, accept_must_fail=False)
     repair_hooks = ["prove", "minimap"] if (ws / "tests_proof").is_dir() else ["minimap"]

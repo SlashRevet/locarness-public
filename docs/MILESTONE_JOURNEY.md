@@ -1,0 +1,38 @@
+# Locarness Milestone Journey: Every "Ceiling" That Turned Out to Be a Door
+
+> **Core thesis:** Across months of testing a **9.15 GB 2-bit local model (`Qwen3.8-27B UD-Q2_K_XL`, 12 GB VRAM fit, No-Think)** on real benchmarks and a full 8 MB GBA ROM, almost every time we thought we had hit an absolute model ceiling, inspecting `project.db` showed it was actually a **harness gap** — and one small, general-purpose change in Locarness opened a new door.
+
+---
+
+## The Journey at a Glance
+
+| # | The "Ceiling" We Thought We Hit | What `project.db` Actually Showed | The General Locarness Door That Opened | Verified Jump |
+|---|---|---|---|---|
+| **1** | **Local 2-bit models can't code reliably** (`8/24` on 3×8 probe suite, `463` regressions across 13 models) | Long chat history caused drift; thinking loops burned tokens; models rewrote whole files and broke earlier tests | Stateless fresh prompt + `PROVE-1` gates + `VIEW-1` + `LOOP-5` + AST mini-map | **`8/24` → `23/24` (`95.8%`)** on `27B Q2` · **`24/24` (`100%`)** on `27B Q3` & `Qwen4` · **`0` regressions** across 312 runs (`4.6×` faster) |
+| **2** | **Full-ROM decompilation stalls at 85%** (`255/300` on an 8 MB GBA ROM, `45` blocked) | Missing callee prototypes, unhandled `bx rN` stubs, rollback erasing compiler errors before retry, 200-line rewrites for 1-line typos | Wave 0 prototypes + `project.db` rollback traceback recovery + `forbid_large_rewrite_lines` + bounded `grep` + `lc escalate` | **`255/300` → `884/885` (`99.89%`) solo → `885/885` (`100%`)** (`6,469/6,477` valid calls = `99.88%`, `0` regressions, `52,869` LOC C11, `6.65h`) |
+| **3** | **2-bit models can't debug real crashes on Linux** | GCC-14 strictness + dead weak stubs + runtime `SIGSEGV` crashes | Clean-build self-repair + autonomous `gdb` crash-heal loop | **`119/119` (`100%`)** GCC-14 clean-build · **`103/126`** stubs wired · **3 `SIGSEGV` crashes healed solo** → bit-exact `DMA3` transfer *(4-bit `Qwen4` took over at `wave_296.c` → `8/8`, `OAM=82–100`)* |
+| **4** | **Models hallucinate hardware bit-encodings from memory** (`59/80` failed on `27B Q2`; `18` Thumb fails on `Qwen4`) | Models were forced to recall 19 Thumb16 + ARMv4T bit-encoding tables from memory without a manual | **Reference Book (`refbook.py` / `read_ref`)** — read-only public manuals (same as a human reading a datasheet) + symbolic bit-shift test inputs | Bitmask fails dropped **~15×** (`59` → `4` on `27B Q2`, **`1`** single assertion on `Qwen4`), `read_part` paging dropped `17` → `0` |
+| **5** | **Monolithic slices break all 3 model families** (`Qwen3.8`, `Qwen4`, and `Muse-Glimmer` all hit budget/token cutoffs trying to write a full module in one shot) | Even with `read_ref`, writing a full 300–500 LOC subsystem + tests in a single pass overflowed step/output budgets | **Incremental Diffusion-Style Implementation (`autosplit.py`, opt-out, depth 2)** — build *skeleton → detail → polish* in 2–4 model-proposed passes on the same `write_roots` & tests, with anti-scope-creep guard | Untouched 7-slice greenfield plan jumped to **`7/7` (`100%`)** (`3,274` LOC C11, `1h 06m`, zero human slicing/code: recovered Decoder `4/4`, PPU `2/2`); Wave 2 BIOS SWIs (`CpuSet`, `Div/Sqrt`, `LZ77`, `Huff`, `RL`) cleared **`4/4`** |
+| **6** | **Wave 2 & Wave 3 subsystems keep hitting `LOOP-5` blocks** (looked like CPU/PPU complexity ceiling) | Auditing all **`66` failed runs** in `project.db` proved **`23/23` (`100%`)** of `LOOP-5` blocks were **read-loops on locked/missing files** (`tests/test_cpu_decode.c`, `src/cpu.h` omitted from `write_roots`) or missing `gcc` link files (`src/bus.c`) | **`scope_heal.py`** (core): auto-pairs sibling `.c`/`.h`, includes `accept_cmd` test files, dynamically widens `write_roots` on retry, and **`heal_link_cmd`** auto-adds missing C/C++ link sources on `undefined reference` | Wave 2 cleared **17 passes** (`Bus`, `DMA`, `228-scanline IRQ`, `LZ77`/`Huff`/`RL` BIOS, `Mode 0/4`, `128 OAM Sprites`); Wave 3 **Slices 1, 2, and 4 all passed on the 1st try** once `scope_heal` landed (`0` retries needed) |
+| **7** | **Hard to evaluate outside our local Docker setup** | External harness leaderboards require container-native headless execution with custom `/v1` endpoints and explicit token limits | **`lc headless --local-exec`** (`cli_headless.py`) with opt-out depth-2 `autosplit` + `scope_heal` wired directly in | Shipped **`v0.2.1`** publicly — satisfies **6/6** external leaderboard requirements, zero telemetry |
+
+---
+
+## Three Unexpected Discoveries Along the Way
+
+1. **Even a 2-bit model obeys strict rules tightly — when the harness enforces them.**
+   - Under `ACCEPT-0` and `PROVE-1`, `Qwen3.8-27B Q2` maintained **`99.88%` valid tool calls** (`6,469/6,477`) and **`0` regressions** across 885 functions, refused to silently weaken tests, and spotted its own bugs the moment assertions printed `actual vs expected`.
+2. **Turning Thinking OFF beats Thinking ON on low-bit local models.**
+   - Controlled A/B on Wave 887: `27B Q2` with **Thinking ON** burned `12,288` tokens in `<think>` for `804.4s` and emitted **`0/2` valid tool calls (`BLOCKED`)**; **No-Think** solved the exact same function in **`57.7s` / `6` steps**. Same pattern repeated on `Qwen4-35B-A3B` and `Muse-Glimmer-1.5-30B`.
+3. **Every failure collapses into the *Triage Trinity*:**
+   - **Too Big** (`budget` / token-cutoff `error` with active edits) → **`autosplit.py`** (enabled by default, depth 2, zero overhead on passing runs).
+   - **Missing Knowledge** (missing spec/datasheet/magic constant) → **`read_ref`** (Reference Book).
+   - **Missing Prework / Scope Lock** (`LOOP-5` read-loop or `write_roots`/linker rejection on an outside project file) → **`scope_heal.py`** (auto-normalize + dynamic `write_roots` widening + `heal_link_cmd`).
+
+---
+
+## Honest Current Frontier (Where We Are Right Now)
+
+- **Done & verified:** Full 885-fn decompile (`100%`), `7/7` (`100%`) unassisted greenfield scaffold, Wave 2 hardware/BIOS/PPU subsystems (`17` passes, all 9 `.c` files compile & link cleanly under `-Wall -Wextra`), Wave 3 ARM32 ALU + Memory/Branch + BIOS SWI wiring (all 1st try), and `v0.2.1` shipped publicly.
+- **Still in progress:** Closing the final **Thumb16 + live ROM boot loop** (`Wave 3` Slices `3, 5, 6, 7`) and wiring a ~60-line host SDL2 window so `rom/game.gba` runs live playable gameplay built 100% by a 12 GB local model.
+- **Next core upgrade (in `docs/BACKLOG.md`):** Automated **Triage Trinity** failure-class detector + outer wave goal-gate so Wave 1 → Wave 2 → Wave 3 can run end-to-end with near-zero babysitting.

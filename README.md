@@ -77,7 +77,8 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 |---|---|
 | **[docs/GETTING_STARTED.md](docs/GETTING_STARTED.md)** | Install, MCP & CLI quickstart, workspace git flow, single-GPU swap |
 | **[docs/BENCHMARKS.md](docs/BENCHMARKS.md)** | Full 13-model Master Table, 3-way Q2 control, SWE-bench Verified pilot, reproduction |
-| **[docs/GBA_RECOMPILE_BENCHMARK.md](docs/GBA_RECOMPILE_BENCHMARK.md)** | Full GBA decompilation & autonomous bring-up report (rig, runs, tool calls, fixes, ceilings) |
+| **[docs/GBA_RECOMPILE_BENCHMARK.md](docs/GBA_RECOMPILE_BENCHMARK.md)** | Full GBA decompilation & autonomous bring-up report (exact 5 prompts, slice history, tool calls, fixes, ceilings) |
+| **[docs/MILESTONE_JOURNEY.md](docs/MILESTONE_JOURNEY.md)** | Chronicle of every "model ceiling" that turned out to be a Locarness door (`read_ref`, `autosplit`, `scope_heal`, `triage`) |
 | **[docs/TESTS.md](docs/TESTS.md)** | All 5 test layers, scoring rules, and how to re-run or re-verify results |
 | **[docs/SLICE_MCP.md](docs/SLICE_MCP.md)** | Full 8-tool MCP reference and `slice.toml` configuration |
 | **[docs/HOW_A_RUN_WORKS.md](docs/HOW_A_RUN_WORKS.md)** | Step-by-step anatomy of one run with a real first prompt |

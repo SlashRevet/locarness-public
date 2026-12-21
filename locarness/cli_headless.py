@@ -14,13 +14,15 @@ import json
 import os
 from pathlib import Path
 
-from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, build_sub_accept_cmd, propose_sub_slices, should_autosplit
+from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, build_sub_accept_cmd, propose_sub_slices
 from .config import init_workspace
 from .llm import OpenAICompatModel
 from .refbook import ref_toc
 from .run import run_item
 from .run_types import RunConfig
+from .scope_heal import apply_scope_heal, normalize_write_roots
 from .store import Store
+from .triage import classify_failure
 
 
 def add_parsers(sub) -> None:
@@ -51,8 +53,23 @@ def _load_prompt(raw: str) -> str:
 
 
 def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int):
-    """Recursively split a blocked headless task into 2-4 incremental passes (zero cost if already accepted)."""
-    if not should_autosplit(out.end_reason, depth=depth, max_depth=max_depth):
+    """Route blocked headless tasks via Triage Trinity: heal scope -> stop on missing ref -> autosplit."""
+    rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
+    tri = classify_failure(
+        ws, out.end_reason, rows,
+        write_roots=list(rc.write_roots), accept_cmd=str(sdef.get("accept_cmd") or ""),
+        protected=list(rc.protected) + ref_roots, depth=depth, max_depth=max_depth,
+    )
+    if tri.action == "heal_scope":
+        new_rc, added = apply_scope_heal(ws, rc, sdef, rows)
+        if added:
+            sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=["minimap"])
+            store.set_status(sid, "approved", note="scope-healed retry")
+            out = run_item(store, model, sid, ws, new_rc, project=ws)
+            if out.end_reason == "accepted":
+                return out
+            rc = new_rc
+    elif tri.action != "autosplit":
         return out
     subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
     if not subs:
@@ -81,6 +98,7 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
         prompt_text = _load_prompt(args.prompt)
         roots = [r.strip() for r in args.write_roots.split(",") if r.strip()] or ["."]
         ref_roots = [r.strip() for r in args.ref_roots.split(",") if r.strip()] if args.ref_roots else []
+        roots = normalize_write_roots(ws, roots, args.accept, [".git", ".locarness"] + ref_roots)
         iid = store.add_item(
             "Headless task", prompt_text, primary="headless",
             accept=args.accept, budget=args.budget, author="user", hooks=["minimap"],
