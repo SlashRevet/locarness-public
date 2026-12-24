@@ -66,8 +66,19 @@ def build_sub_accept_cmd(
     return " && ".join(guards) + f" && ({base_accept})"
 
 
+def intermediate_accept_cmd(base_accept: str, final_gate: str = "") -> str:
+    """Strip an explicit `final_gate` (e.g. end-to-end proof script) from intermediate passes so
+    Pass 1..N-1 run unit tests only, while the final pass always enforces the full `base_accept`."""
+    gate = final_gate.strip()
+    if gate and base_accept.rstrip().endswith(gate):
+        prefix = base_accept.rstrip()[: -len(gate)].rstrip()
+        if prefix.endswith("&&"):
+            return prefix[:-2].rstrip()
+    return base_accept
+
+
 def propose_sub_slices(
-    model: Any, slice_def: dict[str, Any], failure_summary: str = "", *, max_parts: int = 4, ref_toc_text: str = "",
+    model: Any, slice_def: dict[str, Any], failure_summary: str = "", *, max_parts: int = 4, ref_toc_text: str = "", final_gate: str = "",
 ) -> list[dict[str, Any]]:
     """Ask `model` (1-shot JSON) to split a blocked slice into 2..`max_parts` incremental passes."""
     title, goal = str(slice_def.get("title") or ""), str(slice_def.get("goal") or "")
@@ -103,13 +114,15 @@ def propose_sub_slices(
     data = json.loads((resp.text or "").strip())
     raw = data.get("sub_slices") or []
     out: list[dict[str, Any]] = []
-    for idx, item in enumerate(raw[:max_parts], 1):
+    items = raw[:max_parts]
+    for idx, item in enumerate(items, 1):
         sub_title = str(item.get("title") or f"{title} (Part {idx})").strip()
         sub_goal = str(item.get("goal") or "").strip()
         sub_syms = [str(s).strip() for s in (item.get("required_symbols") or []) if str(s).strip()]
         if not sub_goal:
             continue
-        if idx == len(raw[:max_parts]):
+        is_last = idx == len(items)
+        if is_last:
             for rs in req_syms:
                 if rs not in sub_syms:
                     sub_syms.append(rs)
@@ -118,6 +131,6 @@ def propose_sub_slices(
             "goal": sub_goal,
             "write_roots": list(roots),
             "required_symbols": sub_syms,
-            "accept_cmd": base_accept,
+            "accept_cmd": base_accept if is_last else intermediate_accept_cmd(base_accept, final_gate),
         })
     return out if len(out) >= 2 else []

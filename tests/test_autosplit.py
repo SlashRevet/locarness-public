@@ -47,6 +47,11 @@ def test_propose_sub_slices_inherits_roots_and_final_symbols():
     assert "test_part1" in subs[0]["required_symbols"]
     assert "decode_insn" in subs[1]["required_symbols"]
 
+    gated = {**parent, "accept_cmd": "make test_integration && python3 tests_proof/verify_real_boot.py"}
+    gsubs = propose_sub_slices(fake, gated, "budget", final_gate="python3 tests_proof/verify_real_boot.py")
+    assert gsubs[0]["accept_cmd"] == "make test_integration"
+    assert gsubs[1]["accept_cmd"] == gated["accept_cmd"]
+
 
 def test_build_sub_accept_cmd_guards_new_files_and_symbols(tmp_path: Path):
     (tmp_path / "existing.c").write_text("int a = 1;\n", encoding="utf-8")

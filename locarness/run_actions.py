@@ -28,6 +28,7 @@ GREEN_SUMMARY = "GREEN-1: an identical, fully green test run repeated; taken as 
 LOOP_LINE = "LOOP: the files are now exactly as they were after step {n}. Run the tests and read the actual error before editing again."
 STALL_LINE = "D-095: LOOP-5 would end the run on files never found red; the harness tried done first"
 STALL_SUMMARY = "D-095: a stall on files not known red; the acceptance passed, taken as done by the harness"
+REPEAT_READ_NOTE = "\nNOTE: You just ran this exact read — do not repeat it; edit your writable files or inspect a different location."
 
 
 def outside_roots_refusal(write_roots: list[str], rel: str) -> str:
@@ -128,15 +129,15 @@ class RunActions:
         if (hooked := self.hooks.execute(name, args)) is not None:
             return hooked, None
         if name in {a.name for a in self.view.actions()}:
-            return self.view.handle(name, args, self._path(args["path"], write=False)), None
+            return self._dedup_read(name, args, self.view.handle(name, args, self._path(args["path"], write=False))), None
         if name not in EDITS and (refused := self.hooks.refusal(name, None)):
             return refused, None
         if name == "read_file":
-            return self._read(args["path"]), None
+            return self._dedup_read(name, args, self._read(args["path"])), None
         if name == "grep":
             return self._grep(args["pattern"], args.get("path", "")), None
         if name == "read_ref":
-            return read_ref(self.ws, self.cfg.ref_roots, args.get("query", "")), None
+            return read_ref(self.ws, self.cfg.ref_roots, args.get("query", ""), seen=getattr(self, "seen_refs", None)), None
         if name == "find_symbol":
             return find_symbol(self.ws, args["name"], args.get("scope", "")), None
         if name in EDITS:
@@ -156,6 +157,10 @@ class RunActions:
             self.done_summary = args["reason"]
             return "handed back to planning", "to_plan"
         return f"unknown action {name}", None
+
+    def _dedup_read(self, name: str, args: dict, out: str) -> str:
+        prev = self.steps[-2] if len(self.steps) >= 2 else None
+        return (out + REPEAT_READ_NOTE) if (prev is not None and prev.action == name and prev.args == args) else out
 
     def _edit(self, name: str, args: dict, step_id: str) -> tuple[str, str | None]:
         """One edit: the path and hook checks, NOOP-1, then D-098: the new text is built first; an edit that would leave
@@ -362,7 +367,8 @@ def _ids(output: str) -> list[str]:
 def _key(s: StepView) -> tuple[str, str, str]:
     """LOOP-5's identity of a step. A step NOOP-1 answered is its call alone: the answer quotes the note and names steps
     (D-099), and an identical resend must stay a repeat whatever it says (R-118)."""
-    return s.action, json.dumps(s.args, sort_keys=True), PREFIX if is_noop(s.result) else s.result
+    res = PREFIX if is_noop(s.result) else s.result.removesuffix(REPEAT_READ_NOTE)
+    return s.action, json.dumps(s.args, sort_keys=True), res
 
 
 def repeat_of(steps: list[StepView], i: int) -> int | None:

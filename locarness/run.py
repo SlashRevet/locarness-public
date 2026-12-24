@@ -91,6 +91,7 @@ class Run(RunActions):
         self.budget = self.plan["budget_steps"]
         self.git = gitops.is_repo(self.ws) if cfg.git is None else cfg.git
         self.own_writes: set[str] = set()
+        self.seen_refs: set[str] = set()
         self.known_external: set[str] = set()
         self.notices: list[str] = []
         self.steps: list[StepView] = []
@@ -381,16 +382,18 @@ def resume_run(
 
 
 def _drive(run: Run, on_start=None, on_step=None) -> RunOutcome:
-    if on_start:
-        on_start(run.run_id)
-    reason = None
-    for n in range(len(run.steps) + 1, run.budget + 1):
+    from .triage import progress_budget_extension
+    if on_start: on_start(run.run_id)
+    reason, limit, extended, n = None, run.budget, False, len(run.steps) + 1
+    while n <= limit:
         end = run.step(n)
-        if on_step:
-            on_step(run.steps[-1])
+        if on_step: on_step(run.steps[-1])
         if end:
             reason = end
             break
+        n += 1
+        if n > limit and not extended and (ext := progress_budget_extension(run)) > 0:
+            limit, extended = limit + ext, True
     return run.finish(reason or budget_end(run))  # D-218: the steps are used up; a resumed run already at its budget comes here too
 
 

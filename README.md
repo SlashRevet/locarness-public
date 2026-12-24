@@ -38,8 +38,10 @@ flowchart LR
 
 ## Headline Results
 
-- **Spreadsheet Probe Suite (Full Locarness — 8 tasks × 3 rounds = 24 runs/model, Docker-scored):**
-- **SWE-bench Verified Pilot (Lightweight AST/gate adapter — 30 stratified tasks, 28 runnable, official `swebench==4.0.4` grader):**
+> **Benchmark version note:** The Spreadsheet Probe (`3×8`, 13 models), 3-Way Control Test, and SWE-bench Verified pilot below were recorded on **`Locarness v0.1.x` (`2026-11-26` baseline)** — *before* `v0.2.0–v0.2.4` added `autosplit`, `read_ref`, `scope_heal`, `triage`, and C/C++ `namespan`. Newer `v0.2.x` runs (such as the GBA stress test and Windows `1×8` reproduction) are tagged with their exact version in their respective docs.
+
+- **Spreadsheet Probe Suite (Full Locarness `v0.1.x` — 8 tasks × 3 rounds = 24 runs/model, Docker-scored):**
+- **SWE-bench Verified Pilot (Lightweight `v0.1.x` AST/gate adapter — 30 stratified tasks, 28 runnable, official `swebench==4.0.4` grader):**
 
 | Benchmark / Model | Locarness (No-Think) | Plain (Think ON) | Accepted Regressions | Speed / Tokens |
 |---|---:|---:|---|---|
@@ -109,4 +111,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `e89cacaec1905305576a7d0fc84cd06864d347fb`.
+Built from private commit `e4f8751850b2150b528a681e805d2054c86462f0`.

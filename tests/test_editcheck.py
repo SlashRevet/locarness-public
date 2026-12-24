@@ -1,6 +1,6 @@
 """D-098: an edit that would break parsing is refused; a method taken out of its class while still called is named."""
 from bench.kit import Project
-from locarness.editcheck import MISSING_METHOD, SYNTAX, missing_methods, refusal, replay_edits
+from locarness.editcheck import MISSING_METHOD, SYNTAX, apply_edit, missing_methods, refusal, replay_edits
 from locarness.fake import ScriptedModel
 from locarness.run import RunConfig, run_item
 from locarness.store import Store
@@ -90,3 +90,23 @@ def test_the_replay_applies_only_edits_that_landed():
     assert [(n, p, f.code) for n, p, f in out.findings] == [(2, "sheet/sheet.py", MISSING_METHOD)] and out.edits == 1, (
         "R-106: the replay applies only edits that landed, in order, on the run's own states")
     assert out.unreproduced == [3], "a recorded edit that no longer applies is reported, not skipped silently"
+
+
+def test_replace_auto_aligns_unique_uniform_indent():
+    src = "void f(void) {\n    if (ok) {\n        int x = 1;\n        int y = 2;\n    }\n}\n"
+    after, msg = apply_edit("replace", {
+        "path": "a.c",
+        "old": "    int x = 1;\n    int y = 2;",
+        "new": "    int x = 10;\n    int y = 20;",
+    }, src)
+    assert after is not None and "auto-aligned indentation" in msg
+    assert "        int x = 10;\n        int y = 20;\n" in after
+
+    # Ambiguous (2 matches) or non-uniform indent shift must still be refused
+    dup = "void f() {\n    int x = 1;\n    int y = 2;\n}\nvoid g() {\n    int x = 1;\n    int y = 2;\n}\n"
+    after_dup, msg_dup = apply_edit("replace", {"path": "a.c", "old": "int x = 1;\nint y = 2;", "new": "int x = 3;\nint y = 4;"}, dup)
+    assert after_dup is None and "occurs 0 times" in msg_dup
+
+    non_uniform = "void f() {\n    int x = 1;\n        int y = 2;\n}\n"
+    after_nu, _ = apply_edit("replace", {"path": "a.c", "old": "int x = 1;\n  int y = 2;", "new": "int x = 3;\n  int y = 4;"}, non_uniform)
+    assert after_nu is None

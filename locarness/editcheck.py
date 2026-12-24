@@ -46,6 +46,44 @@ def refusal(before: str | None, after: str, path: str) -> Finding | None:
     return syntax_error(after, path)
 
 
+def _leading_ws(line: str) -> str:
+    return line[: len(line) - len(line.lstrip(" \t"))]
+
+
+def _replace_unique_indent(before: str, old: str, new: str) -> str | None:
+    """When `old` occurs 0 times verbatim but matches a unique span in `before` modulo a
+    uniform leading-whitespace shift across all non-blank lines, apply `new` shifted by the
+    same delta and preserve the matched span's line endings. Returns None otherwise."""
+    ol = old.splitlines()
+    if len(ol) < 2 or not any(x.strip() for x in ol):
+        return None
+    bl = before.splitlines(keepends=True)
+    want = [x.strip() for x in ol]
+    hits = [k for k in range(len(bl) - len(ol) + 1) if [x.strip() for x in bl[k : k + len(ol)]] == want]
+    if len(hits) != 1:
+        return None
+    k = hits[0]
+    span = bl[k : k + len(ol)]
+    pairs = [(_leading_ws(f), _leading_ws(o)) for f, o in zip(span, ol) if o.strip()]
+    first_f, first_o = pairs[0]
+    if first_f != first_o and first_f.endswith(first_o) and all(f == first_f[: len(first_f) - len(first_o)] + o for f, o in pairs):
+        pad = first_f[: len(first_f) - len(first_o)]
+        shift = lambda s: (pad + s) if s.strip() else s
+    elif first_f != first_o and first_o.endswith(first_f) and all(o == first_o[: len(first_o) - len(first_f)] + f for f, o in pairs):
+        cut = first_o[: len(first_o) - len(first_f)]
+        nl_check = new.splitlines()
+        if not all((not x.strip()) or x.startswith(cut) for x in nl_check):
+            return None
+        shift = lambda s: s[len(cut) :] if s.strip() else s
+    else:
+        return None
+    eol = "\r\n" if span[0].endswith("\r\n") else "\n"
+    trailing_eol = span[-1].endswith(("\n", "\r\n"))
+    rebuilt = [shift(line) for line in new.splitlines()]
+    rep = eol.join(rebuilt) + (eol if (rebuilt and trailing_eol) else "")
+    return "".join(bl[:k]) + rep + "".join(bl[k + len(ol) :])
+
+
 def apply_edit(name: str, args: dict, before: str | None) -> tuple[str | None, str]:
     """The text an edit (`replace`, `append_file`, `write_file`) leaves, with its result line; `None` and the error line
     when it cannot land. One source for the loop and the offline replay (R-109)."""
@@ -55,6 +93,8 @@ def apply_edit(name: str, args: dict, before: str | None) -> tuple[str | None, s
             return None, f"no such file: {path}"
         count = before.count(args["old"])
         if count != 1:
+            if count == 0 and (reindented := _replace_unique_indent(before, args["old"], args["new"])) is not None:
+                return reindented, f"replaced in {path} (auto-aligned indentation)"
             return None, f"`old` occurs {count} times in {path}; it must occur exactly once"
         return before.replace(args["old"], args["new"]), f"replaced in {path}"
     if name == "append_file":

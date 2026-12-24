@@ -34,3 +34,19 @@ def test_ref_toc_and_lookup(tmp_path: Path):
 def test_ref_outside_workspace_ignored(tmp_path: Path):
     assert ref_toc(tmp_path, ["../etc"]) == ""
     assert "no reference manuals found" in read_ref(tmp_path, ["../etc"], "passwd")
+
+
+def test_ref_repeat_nudge_breaks_loop(tmp_path: Path):
+    ref_dir = tmp_path / "docs" / "refs"
+    ref_dir.mkdir(parents=True)
+    (ref_dir / "isa.md").write_text(
+        "## ARM32 ALU\nMask: w[27:26] == 0b00.\n\n## ARM32 Branch\nMask: w[27:25] == 0b101.\n",
+        encoding="utf-8",
+    )
+    seen: set[str] = set()
+    first = read_ref(tmp_path, ["docs/refs"], "ARM32 ALU", seen=seen)
+    assert "w[27:26] == 0b00" in first
+    repeat = read_ref(tmp_path, ["docs/refs"], "ARM32 ALU", seen=seen)
+    assert "Already read [docs/refs/isa.md :: ARM32 ALU]" in repeat
+    other = read_ref(tmp_path, ["docs/refs"], "ARM32 Branch", seen=seen)
+    assert "w[27:25] == 0b101" in other

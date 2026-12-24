@@ -86,3 +86,29 @@ def classify_failure(
         return TriageResult("too_big", "autosplit", f"{end_reason} ({edits} edits, depth={depth}/{max_depth})")
 
     return TriageResult("missing_knowledge", "stop_missing_ref", f"stopped ({end_reason}, depth={depth}/{max_depth})", missed_queries=missed)
+
+
+def progress_budget_extension(run, *, extra: int = 6) -> int:
+    """Progress-aware execution budget extension (Item #8): grant one bounded extension when a
+    normal-sized run (`budget >= 10`) hits its step limit with active forward momentum (fresh
+    landed edit in the last 2 steps, or strictly shrinking test failures) and zero circling."""
+    if run.budget < 10 or getattr(run, "circles", 0) > 0:
+        return 0
+    steps = getattr(run, "steps", [])
+    if len(steps) < 2:
+        return 0
+    last, prev = steps[-1], steps[-2]
+    if last.action == prev.action and last.args == prev.args:
+        return 0
+    landed = any(
+        s.action in ("replace", "write_file", "append_file")
+        and (s.result or "").startswith(("replaced in ", "wrote ", "appended "))
+        for s in steps[-2:]
+    )
+    entries = getattr(getattr(run, "history", None), "entries", []) or getattr(getattr(run, "history", None), "_entries", [])
+    shrinking = (
+        len(entries) >= 2
+        and len(getattr(entries[-1], "failing", ())) > 0
+        and len(getattr(entries[-1], "failing", ())) < len(getattr(entries[-2], "failing", ()))
+    )
+    return extra if (landed or shrinking) else 0

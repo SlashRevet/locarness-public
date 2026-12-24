@@ -8,24 +8,27 @@
 
 | Component | Exact Specification |
 |---|---|
-| **GPU / Host** | 1× consumer NVIDIA **RTX 5080 (16 GB VRAM)**, Linux (host GCC 14 + Docker test sandbox) |
-| **Primary Model** | **`Qwen3.8-27B UD-Q2_K_XL`** (`9.15 GiB`, 2-bit quant, `32K` context, **thinking OFF**) — **fits on a 12 GB GPU** (e.g. RTX 3060 / 4070 12 GB) for the entire `885/885` decompile, clean-build repair, stub wiring, Linux runtime, and 3/3 greenfield hardware slices |
+| **Demonstrated Rig (Host / GPU)** | 1× consumer NVIDIA **RTX 5080 (16 GB VRAM)**, Linux (host GCC 14 + Docker test sandbox) |
+| **Primary Model & Min. VRAM Note** | **`Qwen3.8-27B UD-Q2_K_XL`** (`9.15 GiB` footprint, 2-bit quant, `32K` context, **thinking OFF**) — demonstrated on the 16 GB RTX 5080 above; its `9.15 GiB` footprint is sized to fit a **12 GB VRAM GPU** (minimum suggested hardware; not yet independently timed on a 12 GB card) |
 | **Primary Server** | LM Studio (`--parallel 1 --gpu max`) |
 | **Secondary Comparison Model** | **`Qwen4-35B-A3B UD-IQ4_XS`** (4-bit MoE, `128K` context, served via Seppia + DFlash2 drafter + host-RAM expert offloading on 16 GB VRAM) — used only for the post-decompile boot-heal handoff (`wave_296.c` → `OAM=82–100`) and Slice 1 of the greenfield ceiling test |
 | **Target Binary (User-Supplied)** | *Dragon Ball Z: The Legacy of Goku* — Game Boy Advance, **US retail ROM** (`8 MB`, ARMv4T / ARM32 + Thumb)[^rom] |
+| **Locarness Version(s)** | Path A (`885/885` + boot-heal): **`v0.1.x → v0.2.0`** · Path B Greenfield Wave 1: **`v0.2.0`** · Waves 2–3: **`v0.2.1–v0.2.2`** |
 | **Verification Gate** | Per-wave C11 compile (`gcc -std=c11`) + symbol linkage check (`nm` strong global `T fn_*`) + full smoke test (`make test`), zero regressions tolerated |
 
-### Exact Prompts Used & When (5 Prompts Total)
+### Exact Prompts Used & When (7 Prompts Total)
 
-| # | Path & Stage | When Used | Prompt Given to `27B Q2` |
-|---|---|---|---|
-| **P1** | **Path A — Ghidra Decompile** (Run 1 & Run 2) | Start of full-ROM decompile; **re-run unchanged** for Run 2 (`885/885`) after generic exporter/harness fixes | *"Decompile this ROM using Ghidra and Locarness."* |
-| **P2** | **Path A — Linux Bring-Up** | After `885/885` compiled & linked, to push toward running on Linux | *"Here is a repo from a GBA game, make it run on Linux."* |
-| **P3** | **Path B — Greenfield Wave 1** (fresh workspace, `rom/game.gba` + `docs/refs/`) | After Path A proved raw Ghidra C is too lossy for full boot | Single paragraph asking the model to self-plan 6–8 unit-tested C11 slices (Bus/ROM/RAM, DMA0–3, BIOS SWI, ARM32/Thumb decoder & C lifter, 240×160 PPU, headless boot runner + PPM export) |
-| **P4** | **Path B — Greenfield Wave 2** | After Wave 1 cleared `7/7` as a scaffold (loaded ROM, didn't execute instructions) | Single paragraph asking the model to upgrade the workspace to real CPU/Bus/DMA/228-scanline IRQ/BIOS SWI (`LZ77`, `Huff`, `RL`, `CpuSet`, `Div`, `Sqrt`)/Mode 4+0+128 OAM PPU + real boot verification |
-| **P5** | **Path B — Greenfield Wave 3** | After Wave 2 built all subsystems independently and linked all 9 `.c` files | Single paragraph asking the model to finish ARM32 + Thumb16 `cpu_step`, wire `swi_dispatch` → `bios.c`, finish `ppu_scanline`, and boot `rom/game.gba` (`>50,000` insns, VBlank IRQs, non-blank `output.ppm`) |
+| # | Path & Stage | Attribution | When Used | Prompt Given to `27B Q2` |
+|---|---|---|---|---|
+| **P1** | **Path A — Ghidra Decompile** (Run 1 & Run 2) | Human (minimal) | Start of full-ROM decompile; **re-run unchanged** for Run 2 (`885/885`) after generic exporter/harness fixes | *"Decompile this ROM using Ghidra and Locarness."* |
+| **P2** | **Path A — Linux Bring-Up** | Human (minimal) | After `885/885` compiled & linked, to push toward running on Linux | *"Here is a repo from a GBA game, make it run on Linux."* |
+| **P3** | **Path B — Greenfield Wave 1** (`gba-autosplit-test`) | Human / High-level | After Path A proved raw Ghidra C is too lossy for full boot | Single paragraph asking the model to self-plan 6–8 unit-tested C11 slices (Bus/ROM/RAM, DMA0–3, BIOS SWI, ARM32/Thumb decoder & C lifter, 240×160 PPU, headless boot runner + PPM export) |
+| **P4** | **Path B — Greenfield Wave 2** (`gba-autosplit-test`) | Human / High-level | After Wave 1 cleared `7/7` as a scaffold (loaded ROM, didn't execute instructions) | Single paragraph asking the model to upgrade the workspace to real CPU/Bus/DMA/228-scanline IRQ/BIOS SWI (`LZ77`, `Huff`, `RL`, `CpuSet`, `Div`, `Sqrt`)/Mode 4+0+128 OAM PPU + real boot verification |
+| **P5** | **Path B — Greenfield Wave 3** (`gba-autosplit-test`) | Human / High-level | After Wave 2 built all subsystems independently and linked all 9 `.c` files | Single paragraph asking the model to finish ARM32 + Thumb16 `cpu_step`, wire `swi_dispatch` → `bios.c`, finish `ppu_scanline`, and boot `rom/game.gba` (`>50,000` insns, VBlank IRQs, non-blank `output.ppm`) |
+| **P6** | **Path B — Clean-Contract Wave 1** (`gba-clean-v024`, `v0.2.4+`) | Human / Contract-locked | Fresh workspace with locked 74-line `src/gba.h`, `Makefile`, `docs/refs/`, and immutable `tests_proof/verify_real_boot.py` | Single paragraph asking the model to implement the modular C11 GBA emulator declared in `src/gba.h` (`bus.c`, `bios.c`, `cpu_arm.c`, `cpu_thumb.c`, `ppu.c`, `boot.c`) to pass `verify_real_boot.py` (zero fake pixels) |
+| **P7** | **Path B — Clean-Contract Wave 2** (`gba-clean-v024`, `COMPLETED`) | **Cloud-assisted diagnosis** | After Wave 1 built `6/6` modules & unit tests (`3,457` LOC) and refused to fake pixels on Slice `6.2.2` | Single paragraph derived from inspecting `src/boot.c` & `src/cpu_arm.c`: complete missing ARM32 (`LDR/STR`, `LDRH/STRH`, `LDM/STM`, `BX`, `MUL/MULL`, `MRS/MSR`, `SWP`, `SWI`) + all 19 Thumb16 formats (`src/cpu_thumb.c`), wire `gba_step()` bus fetch + `CPSR_T`, fix `PC=0x08000000` + 228-scanline `gba_run_frame()`, and verify via `tests_proof/verify_real_boot.py` |
 
-> **What remained 100% untouched:** Zero human slicing and zero human C code across every single wave — `27B Q2` planned all 21 greenfield slices and wrote every line of C11 itself.
+> **What remained 100% untouched:** Zero human slicing and zero human C implementation code across every wave — `27B Q2` self-planned all 21 slices in `gba-autosplit-test` and all 13 slices (6 + 7) in `gba-clean-v024`, and wrote every line of C11 implementation itself.
 
 ---
 
@@ -54,6 +57,20 @@ We ran the GBA experiment in **five distinct phases** to separate harness/export
 | **GPU Wall Time** | — | **`6.65 hours`** | `804.4s` (`13.4 min` on 1 fn; No-Think solved it in **`57.7s` / 6 steps**) |
 | **Tokens (Prompt / Completion)** | — | **`42.09M` / `2.14M`** | `12,288` output tokens burned in `<think>` loop |
 | **Semantic Diff vs. Reference**[^refdiff] | — | **`48.6%` logic-matching** (`158` exact match + `71` style-equivalent across `471` overlapping fns) | — |
+
+### Methodological Qualifications (What `885 / 885` Does and Does Not Prove)
+
+1. **Five-tier achievement ladder (Path A, `885` functions):**
+   | Tier | Result (`27B Q2` Solo) | What It Proves |
+   | :--- | :--- | :--- |
+   | **1. Translated** | `885 / 885` (`100%`, `52,869` LOC C11) | Every exported function produced syntactically valid C11 |
+   | **2. Compiled** | `885 / 885` (`100%`, GCC-14 `-std=c11`, `0` regressions) | Every translation unit passed strict compilation |
+   | **3. Linked** | `886` strong `T fn_*` symbols, `make test` smoke green | Full binary symbol table resolves cleanly |
+   | **4. Functional / Semantic Equivalence** | **`48.6%` logic-matching** vs. independent reference (`471` overlapping fns) | Compilation + linkage is **not** proof of 100% semantic equivalence |
+   | **5. Runtime Equivalence** | Reached `DMA3` (`27B Q2`) and `OAM=82–100` (`35B Q4`) before lossy Ghidra pseudocode ceiling | Playable Linux gameplay in Path A was not achieved by `27B Q2` alone; Path B (greenfield instruction-level emulator) tests independent real-ROM boot |
+
+2. **Thinking-ON control scope (`n=1`):** Wave 887 (`804.4s` Think ON vs. `57.7s` No-Think) and Slice 1 on `35B-A3B` (`226.2s`, `0` tool calls) are **single-task controls**, not a universal claim that No-Think beats Think on every task class. A multi-complexity Think vs. No-Think repetition suite is tracked in `docs/BACKLOG.md` (Item #9).
+3. **Bundled harness improvements:** Run 1 → Run 2 and `8/24 → 23/24` combine multiple mechanisms (stateless prompts, AST context, verification gates, `autosplit`, `read_ref`). Isolating each rung via a controlled 6-step ablation ladder — and preserving all failed-attempt logs alongside passes — is tracked in `docs/BACKLOG.md` (Item #9).
 
 ---
 
@@ -148,7 +165,56 @@ Showing the exact slices `Qwen3.8-27B Q2` (`12 GB` VRAM, No-Think) planned on it
 |---|---|---|
 | **Wave 1** (**P3** — Scaffold) | 1. ARMv4T Instruction Decoder & Thumb Lifter · 2. GBA Memory Bus & ROM/RAM Mappings · 3. ARM32/Thumb Static Lifter to C · 4. GBA PPU & 240×160 Framebuffer · 5. DMA0–3 & BIOS SWI Emulation · 6. Headless Boot Runner & ROM Loader · 7. PPM Frame Export & Integration Test | **`7 / 7` (`100%`)** (`3,274` LOC C11, `1h 06m`; `autosplit` recovered Slices 1 & 4) |
 | **Wave 2** (**P4** — Subsystems) | 1. ARMv4T Core: Decode, Barrel Shifter & SWI Dispatch · 2. GBA Memory Map, IO Hooks & Live DMA0–3 · 3. 228-Scanline Frame Timing & BIOS IRQ Dispatch · 4. Real GBA BIOS SWIs: CpuSet, Div, Sqrt & Decompression · 5. PPU: BGR555 Mode 4 + BG2 Affine & Tiled Modes 0/1 · 6. PPU: 128 OAM Sprites & PPM Export · 7. End-to-End Boot: Execute `rom/game.gba` & Verify Frames | **`5 / 7` full + partials on 5 & 7** (`17` committed passes; all 9 `.c` files compile & link cleanly under `-Wall -Wextra`) |
-| **Wave 3** (**P5** — Live CPU & Boot) | 1. ARMv4T Core Decode & ALU Execution (`cpu_step`) · 2. ARMv4T Memory & Branch Execution · 3. Thumb16 Instruction Set Execution · 4. BIOS SWI Dispatch & Integration · 5. PPU Scanline Composition (Mode 4 & Mode 0) · 6. Boot Sequence & ROM Execution Loop · 7. End-to-End Integration & PPM Output | **Slices 1, 2, and 4 passed 1st try** once `scope_heal.py` landed; Slices 3, 5, 6, 7 in progress |
+| **Wave 3** (**P5** — Live CPU & Boot) | 1. ARMv4T Core Decode & ALU Execution (`cpu_step`) · 2. ARMv4T Memory & Branch Execution · 3. Thumb16 Instruction Set Execution · 4. BIOS SWI Dispatch & Integration · 5. PPU Scanline Composition (Mode 4 & Mode 0) · 6. Boot Sequence & ROM Execution Loop · 7. End-to-End Integration & PPM Output | **Slices 1, 2, and 4 passed 1st try** once `scope_heal.py` landed; Slices 3–7 exposed parallel-wrapper drift in a 974-line `src/cpu.c` |
+
+### Clean-Contract Experiment (`gba-clean-v024`, `Locarness v0.2.4+`)
+
+To eliminate cross-wave interface drift, we initialized a fresh workspace with a locked 74-line interface header (`src/gba.h`, pure structs & prototypes, zero implementation code), a header-tracking `Makefile`, `docs/refs/`, and an immutable finish-line proof gate (`tests_proof/verify_real_boot.py` requiring `>=100` non-zero pixels and `>=4` unique colors in a `240×160` P6 `output.ppm`).
+
+- **Wave 1 (`Qwen3.8-27B Q2`, 6 self-planned slices — COMPLETED):** After landing three generic harness fixes (`read_ref` repeat-loop nudge, unique multi-line `replace` indent auto-alignment, and `autosplit` `final_gate` scoping), `27B Q2` jumped from `1/6` blocked to **all `6/6` modules and `6/6` unit test suites green (`3,457` LOC C11, `-std=c11 -Wall -Wextra`, `0` warnings)**.
+- **Anti-shortcut rule verified (COMPLETED):** On Slice `6.2.2`, `27B Q2` inspected `src/cpu_arm.c`, saw that Slice 2's narrow unit test had left ARM32 `LDR/STR`/`LDM/STM`/`BX`/`SWI` and 17 of 19 Thumb16 formats unimplemented, and **refused to paint fake pixels** to pass `verify_real_boot.py`.
+
+- **Wave 2 (`Qwen3.8-27B Q2`, 7 self-planned slices — COMPLETED, `~64 min` total across 3 runs):**
+  - **Passed (`6 / 7` subsystem slices + `7.1` & `7.2.1`):** Slice 1 Memory Bus (`35.9s`, 1st try), Slice 2 ARM32 Load/Store & ALU (`170.2s`, 1st try), Slice 3 ARM32 `LDM/STM`/`MUL`/`MRS/MSR`/`BX` (`155.5s`, 1st try), Slice `4.1–4.3.2` Thumb16 Formats 1–4, 6–9, 16 (`src/cpu_thumb.c`), Slice 5 SWI→IRQ Wiring (unblocked immediately by universal read-repeat nudge `126986b`, `19/19` CPU tests green), Slice 6 PPU Scanline & DMA (`61.7s`, 1st try), and Slice `7.1` + `7.2.1` (`PC=0x08000000`, `gba_run_frame`, VCount IRQ, `ppm_write_rgb888`). Total codebase grew to **`5,269+` LOC C11** across 7 clean modules.
+  - **Remaining finish-line gap (`verify_real_boot.py` — honest `BLOCKED`):** Slice `4.4.1` (Thumb Format 14 `PUSH/POP`, diagnosed on step 23/24) and Slice `7.2.2` (`output.ppm` parsed cleanly as `240×160` P6 RGB888, still `0` non-zero pixels because `DISPCNT` stayed `0` during ROM execution — zero fake pixels injected).
+
+### Cross-Platform Portability Check (Windows 11 — Separate from Linux Benchmarks)
+
+To verify that Locarness's portability fixes (`as_posix()` paths, explicit UTF-8 file I/O, Windows `preflight.py` normalization, and Docker Desktop sandbox handling) work outside Linux without mixing Windows numbers into the Linux `3×8` tables:
+
+| Field | Recorded Value |
+| :--- | :--- |
+| **OS / Runtime** | Windows 11 + Docker Desktop + LM Studio (`127.0.0.1:1234`) |
+| **Model** | `Qwen3.8-27B UD-Q2_K_XL` (No-Think) |
+| **Locarness Version** | `v0.2.4` (Windows portability commit `af50335`) |
+| **Scope** | `1×8` Spreadsheet Probe reproduction (`8` tasks, 1 round) |
+| **Result** | **`8 / 8` tasks passed** · `101` accepted steps · `0` invalid steps · `0` regressions |
+| **Wall Time** | `603.6s` (`10.1 min`) |
+
+### Attribution & Autonomy Ledger (Who Did What)
+
+| Experiment / Stage | Who Performed It | Attribution |
+| :--- | :--- | :--- |
+| **Path A — `884 / 885` C11 decompile (`52,869` LOC)** | `Qwen3.8-27B Q2` (No-Think, `12 GB` VRAM) | **Local model** |
+| **Path A — Final `1 / 885` function (`F-042`)** | `lc escalate apply F-042` guidance; `27B Q2` edited & verified | **Cloud-assisted** |
+| **Path A — Boot-heal `DMA3` → `OAM=82–100` handoff** | `27B Q2` (`3` crashes) → `Qwen4-35B-A3B Q4` (`8/8` iters) | **Local model** (2-bit → 4-bit) |
+| **Path B (`gba-autosplit-test`) — 21-slice plans & C11 code** | `Qwen3.8-27B Q2` (Waves 1–3, `read_ref` + `autosplit`) | **Local model** |
+| **`gba-clean-v024` — Locked `src/gba.h`, `Makefile`, `tests_proof/`** | Prepared before run (0 implementation code) | **Human / Cloud-assisted** |
+| **`gba-clean-v024` Wave 1 — 6-slice plan & `3,457` LOC C11** | `Qwen3.8-27B Q2` (`6/6` modules & unit test suites) | **Local model** |
+| **`gba-clean-v024` Wave 1 → 2 — Failure diagnosis & Wave 2 prompt** | Inspection of `src/boot.c` & `src/cpu_arm.c` (future: `lc escalate wave`) | **Cloud-assisted** |
+| **`gba-clean-v024` Wave 2 — 7-slice planning & C11 implementation** | `Qwen3.8-27B Q2` (`12 GB` VRAM, No-Think) | **Local model** |
+| **All compile, link, unit-test, and `verify_real_boot.py` gates** | Locarness Docker/host verifier + git rollback | **Automated verification** |
+
+### Retrospective Failure Attribution Ratio (Same `27B Q2` Weights)
+
+Across the GBA stress tests, classifying blocked tasks into *Harness limitation*, *Missing information*, *Task decomposition*, *Implementation/integration*, *Model capability*, or *Inconclusive* measures how many initially blocked tasks recover purely via environment fixes without changing model weights:
+
+- **Path A (`885` fns):** **`44 / 45` (`97.8%`)** recovered by generic harness/exporter fixes (`1` escalated: `F-042`).
+- **Path B Wave 1 (`gba-autosplit-test`):** **`2 / 2` (`100%`)** blocked slices recovered by `read_ref` + `autosplit`.
+- **Path B `gba-clean-v024` Wave 1:** **`5 / 5` (`100%`)** remaining modules recovered by 3 generic harness fixes (`read_ref` repeat nudge, `replace` indent auto-align, `autosplit` `final_gate`).
+- **Genuine model capability ceiling (kept explicit):** Path A `src/wave_296.c` pointer stride (`0 / 1` on `27B Q2`; solved by `Qwen4-35B-A3B Q4` in `9.3s`).
+
+*(Full diagnostic reframing table and phase-by-phase breakdown: [docs/MILESTONE_JOURNEY.md](MILESTONE_JOURNEY.md).)*
 
 ---
 

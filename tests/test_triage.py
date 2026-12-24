@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from locarness.triage import classify_failure
+from types import SimpleNamespace
+
+from locarness.triage import classify_failure, progress_budget_extension
 
 
 def test_triage_routes_missing_scope_on_rejection_and_undefined_ref(tmp_path: Path):
@@ -56,3 +58,31 @@ def test_triage_routes_too_big_to_autosplit_when_actively_editing(tmp_path: Path
 
     r_cap = classify_failure(tmp_path, "budget", steps, write_roots=["src/cpu.c"], depth=2, max_depth=2)
     assert r_cap.action == "stop_missing_ref"
+
+
+def test_progress_budget_extension_rewards_momentum_not_repetition():
+    step = lambda a, args, res: SimpleNamespace(action=a, args=args, result=res)
+    # Fresh landed edit on final steps -> extend
+    r_edit = SimpleNamespace(budget=24, circles=0, steps=[
+        step("read_part", {"path": "a.c", "part": "1-10"}, "lines 1-10"),
+        step("replace", {"path": "a.c"}, "replaced in a.c"),
+    ], history=SimpleNamespace(entries=[]))
+    assert progress_budget_extension(r_edit) == 6
+    # Repeating identical reads -> 0 extension
+    r_rep = SimpleNamespace(budget=24, circles=0, steps=[
+        step("read_part", {"path": "a.c", "part": "1-10"}, "lines 1-10"),
+        step("read_part", {"path": "a.c", "part": "1-10"}, "lines 1-10"),
+    ], history=SimpleNamespace(entries=[]))
+    assert progress_budget_extension(r_rep) == 0
+    # Shrinking failure count -> extend
+    r_shrink = SimpleNamespace(budget=24, circles=0, steps=[
+        step("read_part", {"path": "a.c", "part": "1-10"}, "lines 1-10"),
+        step("run_tests", {}, "FAIL 1"),
+    ], history=SimpleNamespace(entries=[
+        SimpleNamespace(failing=["t1", "t2", "t3"]),
+        SimpleNamespace(failing=["t1"]),
+    ]))
+    assert progress_budget_extension(r_shrink) == 6
+    # Circling -> 0 extension
+    r_circle = SimpleNamespace(budget=24, circles=1, steps=r_edit.steps, history=r_edit.history)
+    assert progress_budget_extension(r_circle) == 0

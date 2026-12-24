@@ -86,8 +86,19 @@ def _score(query: str, q_words: set[str], heading: str, body: str) -> int:
     return score
 
 
-def read_ref(ws: Path, ref_roots: list[str], query: str, max_chars: int = 6000) -> str:
-    """Return top 1-4 matching reference sections for `query`, bounded to `max_chars`."""
+def read_ref(
+    ws: Path,
+    ref_roots: list[str],
+    query: str,
+    max_chars: int = 6000,
+    seen: set[str] | None = None,
+) -> str:
+    """Return top 1-4 matching reference sections for `query`, bounded to `max_chars`.
+
+    When `seen` is supplied (per-run set), repeating a query whose top section was already
+    returned yields a short nudge instead of re-dumping identical reference text (prevents
+    read_ref repeat loops).
+    """
     if not ref_roots:
         return "no reference manuals configured"
     q = (query or "").strip()
@@ -106,6 +117,15 @@ def read_ref(ws: Path, ref_roots: list[str], query: str, max_chars: int = 6000) 
     if not hits:
         avail = ", ".join(h for _, h, _ in sections[:25])
         return f"no section matched {q!r}. Available headings: {avail}"
+    top_key = f"{hits[0][1]} :: {hits[0][2]}"
+    if seen is not None:
+        if top_key in seen:
+            return (
+                f"Already read [{top_key}] earlier in this run (see previous tool output) — "
+                "do not re-read the same reference section; inspect your workspace files with "
+                "`read_part` or apply your edit."
+            )
+        seen.add(top_key)
     out: list[str] = []
     used = 0
     for _, rel, head, body in hits:

@@ -43,3 +43,29 @@ Quantization research shows that low-bit weights (`Q2`–`Q4`) rarely destroy hi
 - **Done & verified:** Full 885-fn decompile (`100%`), `7/7` (`100%`) unassisted greenfield scaffold, Wave 2 hardware/BIOS/PPU subsystems (`17` passes, all 9 `.c` files compile & link cleanly under `-Wall -Wextra`), Wave 3 ARM32 ALU + Memory/Branch + BIOS SWI wiring (all 1st try), and `v0.2.1` shipped publicly.
 - **Still in progress:** Closing the final **Thumb16 + live ROM boot loop** (`Wave 3` Slices `3, 5, 6, 7`) and wiring a ~60-line host SDL2 window so `rom/game.gba` runs live playable gameplay built 100% by a 12 GB local model.
 - **Next core upgrade (in `docs/BACKLOG.md`):** Automated **Triage Trinity** failure-class detector + outer wave goal-gate so Wave 1 → Wave 2 → Wave 3 can run end-to-end with near-zero babysitting.
+
+---
+
+## Diagnostic Reframing & Failure Attribution Ratio
+
+A recurring lesson across every phase of this project is that **failures should not be attributed to model weights until the execution environment has been audited**:
+
+| Observation | Initial Interpretation | Better Interpretation |
+| :--- | :--- | :--- |
+| Model fails compilation | Model cannot code | Investigate tools, prototypes, and diagnostics |
+| Model repeatedly fails a large task | Model lacks capability | Investigate task decomposition (`autosplit`) |
+| Model implements components incorrectly | Model lacks knowledge | Investigate reference availability (`read_ref`) |
+| Model passes unit tests but fails integration | Model lacks reasoning | Investigate test coverage, `write_roots`, and contracts |
+| Model repeatedly fails despite improved conditions | Possible capability ceiling | Investigate genuine model limitations |
+
+### Retrospective Failure Attribution Ratio (Same `Qwen3.8-27B Q2` Weights)
+
+Classifying each initially blocked GBA milestone by primary root cause (*Harness limitation*, *Missing information*, *Task decomposition*, *Implementation/integration*, *Model capability*, *Inconclusive*) shows how many blocked tasks became successful purely through environmental fixes — **with zero weight changes**:
+
+| Phase | Initially Blocked | Primary Root Cause Class | Recovered Without Weight Changes |
+| :--- | :---: | :--- | :---: |
+| **Path A — 885-fn Decompile (Run 1 → Run 2)** | `45` (in first 300) | Harness limitation + export diagnostics (`44/45`) · Model/escalation (`1/45`, `F-042`) | **`44 / 45` (`97.8%`)** |
+| **Path B — Wave 1 (`gba-autosplit-test`)** | `2 / 7` (Slices 1, 4) | Missing information (`read_ref`) + Task decomposition (`autosplit`) | **`2 / 2` (`100%`)** |
+| **Path B — `gba-clean-v024` Wave 1** | Stopped at `1 / 6` (`2.3.1`, `6.1.1`) | Harness limitation (`read_ref` loop, `replace` indent, `autosplit` `final_gate`) | **`5 / 5` remaining modules (`100%`)** |
+| **Path B — `gba-clean-v024` Slice `6.2.2`** | `1` (`verify_real_boot.py`) | Implementation/integration (narrow Slice 2 test + `write_roots` boundary) | *Under test in Wave 2* |
+| **Path A — `src/wave_296.c` pointer stride** | `1` (`boot-heal`) | **Model capability** (2-bit ceiling; solved by `Qwen4-35B-A3B Q4` in `9.3s`) | **`0 / 1`** (genuine ceiling) |

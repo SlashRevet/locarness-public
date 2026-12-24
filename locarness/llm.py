@@ -124,6 +124,7 @@ class OpenAICompatModel:
         reasoning: str | None = None,
         timeout: float = 900.0,
         label: str | None = None,
+        api_key: str | None = None,
         http: httpx.Client | None = None,
     ):
         if reasoning and thinking is not None:
@@ -134,12 +135,13 @@ class OpenAICompatModel:
         self.effort = effort
         self.reasoning = reasoning
         self.label = label or model
+        self.api_key = api_key
         self._http = http or httpx.Client(timeout=timeout)
 
     def with_profile(self, thinking: bool, effort: str | None, name: str) -> "OpenAICompatModel":
         """The same server and model under another profile (D-117: a later attempt with thinking), sharing the connection."""
         return OpenAICompatModel(self.model, self.base_url, thinking=thinking, effort=effort if thinking else None,
-                                 label=f"{self.label}/{name}", http=self._http)  # no `reasoning`: a profile that sets one has no thinking escalation (config.py)
+                                 label=f"{self.label}/{name}", api_key=self.api_key, http=self._http)  # no `reasoning`: a profile that sets one has no thinking escalation (config.py)
 
     def complete(
         self,
@@ -174,8 +176,9 @@ class OpenAICompatModel:
         if self.reasoning:
             body["reasoning_effort"] = self.reasoning  # REASONING-body: D-215, the model profile's level, top level as the probes sent it
 
+        headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else None
         t0 = time.monotonic()
-        r = self._http.post(f"{self.base_url}/chat/completions", json=body)
+        r = self._http.post(f"{self.base_url}/chat/completions", json=body, headers=headers)
         seconds = time.monotonic() - t0
         r.raise_for_status()
         payload = r.json()

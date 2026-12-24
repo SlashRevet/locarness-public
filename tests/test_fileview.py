@@ -36,6 +36,8 @@ def test_clipped_view_answers_a_read_whole_and_names_a_miss(tmp_path):
     view = ClippedView(ws, ["sheet"], CFG)
     assert view.read("sheet/b.py", ws / "sheet" / "b.py") == "B = 2\n" * 300  # whole: the history clips it later
     assert view.read("sheet/nope.py", ws / "sheet" / "nope.py") == "no such text file: sheet/nope.py"
+    (ws / "sheet" / "rom.bin").write_bytes(b"\x00\x01\xff\xfe")
+    assert "binary file" in view.read("sheet/rom.bin", ws / "sheet" / "rom.bin")
     listing = ClippedView(ws, ["sheet"], RunConfig(list_dir_on_miss=True))
     assert listing.read("sheet/nope.py", ws / "sheet" / "nope.py") == "no such text file: sheet/nope.py. Files in sheet: a.py, b.py"
 

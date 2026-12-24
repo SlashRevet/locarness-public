@@ -120,7 +120,7 @@ class ClippedView(FileView):
         text = read_text(p) if p.is_file() else None
         if text is not None:
             return text
-        miss = f"no such text file: {rel}"
+        miss = f"no such text file: {rel}" + (" (binary file — cannot be read as text; do not re-read)" if p.is_file() else "")
         return f"{miss}. {listing(self.ws, p.parent)}" if self.cfg.list_dir_on_miss else miss
 
 
@@ -196,7 +196,7 @@ class WholeView(ClippedView):
             return p
         text = read_text(p) if p.is_file() else None
         if text is None:
-            return f"no such text file: {args['path']}"
+            return f"no such text file: {args['path']}" + (" (binary file — cannot be read as text; do not re-read)" if p.is_file() else "")
         return read_part(args["path"], text, args["part"], self.cap, numbered=self.cfg.numbered_parts)
 
     def keep(self, action: str, result: str) -> str:

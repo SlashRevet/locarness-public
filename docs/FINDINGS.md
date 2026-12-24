@@ -1,6 +1,6 @@
 # Locarness — what we measured (draft for the owner's review, R-692; not published; reordered, with related work and limits, 2026-11-14, R-757, R-797; sections 7 and 8, the limits and the note brought up to 2026-11-26, R-919)
 
-> **A snapshot, dated 2026-11-26.** The work stops here for some months and nothing in this repository is maintained in that time. What was measured is below with its counts; what was built and never run for real is said in the limits.
+> **A snapshot, dated 2026-11-26 (`Locarness v0.1.x` baseline — predates `v0.2.0+` features such as `autosplit`, `read_ref`, `scope_heal`, and `triage`).** The work stops here for some months and nothing in this repository is maintained in that time. What was measured is below with its counts; what was built and never run for real is said in the limits.
 
 > **Review flags before anything goes out.** (1) The owner's own projects are named neutrally (R-695). (2) No hidden benchmark test is quoted here, and none
 > should be (they stay private so the benchmark keeps working). (3) The rerun commands work once the code is public
