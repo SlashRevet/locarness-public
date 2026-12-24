@@ -104,7 +104,7 @@ def initial_run(root: Path, store: Store, cfg: Config) -> Report:
 def _marker(root: Path, commits: int, counts: dict[str, int], terms: int, groups: int, seconds: float) -> Path:
     path = root / MARKER
     path.write_text(json.dumps({"ran_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "commits": commits, "findings": counts,
-                                "terms": terms, "domain_groups": groups, "seconds": round(seconds, 1), "decision": "D-107"}, indent=1) + "\n")
+                                "terms": terms, "domain_groups": groups, "seconds": round(seconds, 1), "decision": "D-107"}, indent=1) + "\n", encoding="utf-8")
     return path
 
 

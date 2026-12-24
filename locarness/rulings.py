@@ -43,7 +43,7 @@ class RulingsLog:
         self.path = path
 
     def rulings(self) -> list[Ruling]:
-        text = self.path.read_text() if self.path.is_file() else ""
+        text = self.path.read_text(encoding="utf-8") if self.path.is_file() else ""
         heads = list(_HEAD.finditer(text))
         out = []
         for i, h in enumerate(heads):

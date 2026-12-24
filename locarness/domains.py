@@ -32,7 +32,7 @@ class DomainMap:
 
     def __init__(self, root: Path):
         self.root = root
-        data = tomllib.loads((root / DOMAINS_FILE).read_text()) if (root / DOMAINS_FILE).is_file() else {}
+        data = tomllib.loads((root / DOMAINS_FILE).read_text(encoding="utf-8")) if (root / DOMAINS_FILE).is_file() else {}
         self.state = data.get("state", "")
         self.domains = [Domain(d["id"], d["tag"], d["name"], tuple(d.get("globs", []))) for d in data.get("domain", [])]
         self.by_tag = {d.tag: d for d in self.domains}
@@ -43,7 +43,7 @@ class DomainMap:
         rel = rel.replace("\\", "/")
         path = self.root / rel
         if path.is_file() and path.suffix == ".py":
-            head = "\n".join(path.read_text(errors="replace").splitlines()[:10])
+            head = "\n".join(path.read_text(errors="replace", encoding="utf-8").splitlines()[:10])
             if (m := _MARKER.search(head)) and m.group(1) in self.by_tag:
                 return [m.group(1)]
         return [d.tag for d in self.domains if any(fnmatch.fnmatch(rel, g) for g in d.globs)]

@@ -43,7 +43,7 @@ def hooks_registered(root: Path) -> list[HookEntry]:
     string is never mistaken for a hook), with its module's first docstring line and the decisions it cites."""
     out = []
     for py in sorted((root / "locarness").glob("*.py")):
-        tree = ast.parse(py.read_text())
+        tree = ast.parse(py.read_text(encoding="utf-8"))
         doc = ast.get_docstring(tree) or ""
         for node in tree.body:
             if isinstance(node, ast.ClassDef):
@@ -58,7 +58,7 @@ def hooks_registered(root: Path) -> list[HookEntry]:
 def config_flags(root: Path, module: str = "locarness/run_types.py", cls: str = "RunConfig") -> list[Flag]:
     """The dataclass's fields with their defaults and the comment on the same line (where the decision and the
     'dark' / 'default since' words live)."""
-    source = (root / module).read_text()
+    source = (root / module).read_text(encoding="utf-8")
     lines = source.splitlines()
     tree = ast.parse(source)
     out = []
@@ -77,7 +77,7 @@ def decision_states(root: Path) -> dict[str, tuple[str, str, str]]:
     """D-### -> (state, date, title) from the committed shims; empty when the shims are not built."""
     out = {}
     for shim in sorted((root / SHIM_DIR / "decisions").glob("d_*.py")) if (root / SHIM_DIR / "decisions").is_dir() else []:
-        text = shim.read_text()
+        text = shim.read_text(encoding="utf-8")
         head, state = _SHIM_TITLE.search(text), _STATE.search(text)
         if head and state:
             out[head.group(1)] = (state.group(1), head.group(2), head.group(3))
@@ -86,8 +86,8 @@ def decision_states(root: Path) -> dict[str, tuple[str, str, str]]:
 
 def anchors(root: Path) -> dict[str, list[str]]:
     """The id vocabulary a session may cite: principle and map ids from PLAN.md, benchmark items from items.toml."""
-    plan = (root / "docs" / "PLAN.md").read_text() if (root / "docs" / "PLAN.md").is_file() else ""
-    items = (root / "bench" / "spreadsheet" / "items.toml").read_text() if (root / "bench" / "spreadsheet" / "items.toml").is_file() else ""
+    plan = (root / "docs" / "PLAN.md").read_text(encoding="utf-8") if (root / "docs" / "PLAN.md").is_file() else ""
+    items = (root / "bench" / "spreadsheet" / "items.toml").read_text(encoding="utf-8") if (root / "bench" / "spreadsheet" / "items.toml").is_file() else ""
     found = sorted(set(_ANCHOR.findall(plan)), key=lambda a: (a.split("-")[0], int(a.split("-")[1])))
     return {"PRIN": [a for a in found if a.startswith("PRIN")], "MAP": [a for a in found if a.startswith("MAP")],
             "items": sorted(set(re.findall(r'^id = "(E\d{2})"', items, re.M)))}
@@ -106,7 +106,7 @@ _CITED = re.compile(r"\b([A-Z]{2,}-\d+[a-z]?) \(D-\d{3}")
 
 def _docstrings(path: Path) -> list[str]:
     try:
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
     except SyntaxError:
         return []
     return [ast.get_docstring(n) or "" for n in ast.walk(tree)
@@ -150,8 +150,8 @@ def planned_measures(root: Path) -> list[tuple[str, str, str]]:
     closed; otherwise the `*State:*` of a decision whose head names the id (not a draft, not inside its "checked against"
     clause, R-074); otherwise "built" when the code cites the id
     (every built mechanism does, in a docstring); otherwise "planned": designed, decided, not built. Derived, never listed."""
-    plan = (root / "docs" / "PLAN.md").read_text() if (root / "docs" / "PLAN.md").is_file() else ""
-    log = (root / "docs" / "DECISIONS.md").read_text() if (root / "docs" / "DECISIONS.md").is_file() else ""
+    plan = (root / "docs" / "PLAN.md").read_text(encoding="utf-8") if (root / "docs" / "PLAN.md").is_file() else ""
+    log = (root / "docs" / "DECISIONS.md").read_text(encoding="utf-8") if (root / "docs" / "DECISIONS.md").is_file() else ""
     heads = _ruled_heads(log)
     code = _cited_in_code(root)
     out, seen = [], set()
@@ -178,7 +178,7 @@ def false_marks(root: Path) -> list[tuple[str, str, list[str]]]:
     """R-102, R-120: (id, state, decisions) for every planned measure that a ruled decision's head gives a state although
     no code cites it, i.e. a head naming a measure it does not build (D-098's head named STAMP-1, which then read "live"
     while unbuilt). A withdrawn measure is not a false mark: the plan line says so itself."""
-    log = (root / "docs" / "DECISIONS.md").read_text() if (root / "docs" / "DECISIONS.md").is_file() else ""
+    log = (root / "docs" / "DECISIONS.md").read_text(encoding="utf-8") if (root / "docs" / "DECISIONS.md").is_file() else ""
     heads, code, out = _ruled_heads(log), _cited_in_code(root), []
     for pid, _, state in planned_measures(root):
         named = lambda text: re.search(rf"\b{re.escape(pid)}\b", text)  # noqa: E731
@@ -215,7 +215,7 @@ def planned_names(measures: list[tuple[str, str, str]], newest: dict[str, int]) 
 
 def _newest_mention(root: Path, ids: list[str]) -> dict[str, int]:
     """id -> the number of the newest decision whose text mentions it (0 when none does)."""
-    log = (root / "docs" / "DECISIONS.md").read_text() if (root / "docs" / "DECISIONS.md").is_file() else ""
+    log = (root / "docs" / "DECISIONS.md").read_text(encoding="utf-8") if (root / "docs" / "DECISIONS.md").is_file() else ""
     entries = [(int(e[4:7]), e) for e in re.split(r"(?=^\*\*D-\d{3}\*\* · )", log, flags=re.M) if e.startswith("**D-")]
     return {pid: max((n for n, e in entries if re.search(rf"\b{re.escape(pid)}\b", e)), default=0) for pid in ids}
 

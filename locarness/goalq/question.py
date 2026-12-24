@@ -76,7 +76,7 @@ def parse(text: str, item: str = "") -> QuestionFile:
 
 
 def load(path: Path) -> QuestionFile:
-    return parse(Path(path).read_text(), Path(path).stem)
+    return parse(Path(path).read_text(encoding="utf-8"), Path(path).stem)
 
 
 def _value(v: dict) -> Value:

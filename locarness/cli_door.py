@@ -48,9 +48,9 @@ def hook_text(event: str, data: dict, root: Path) -> str:
     if event == "session-start":
         return door.session_start(root)
     state = door.seen_file(str(data.get("transcript_path") or data.get("session_id") or "global"))
-    seen = set(state.read_text().splitlines()) if state.exists() else set()  # one mark per line: paths may hold spaces
+    seen = set(state.read_text(encoding="utf-8").splitlines()) if state.exists() else set()  # one mark per line: paths may hold spaces
     text = door.pre_tool_use(data, root, seen)
-    state.write_text("\n".join(sorted(seen)))
+    state.write_text("\n".join(sorted(seen)), encoding="utf-8")
     return text
 
 
@@ -59,7 +59,7 @@ def cmd_hooks(a: argparse.Namespace) -> int:
     removed; printed, and written only with `--write` (a standing setting in the owner's project, written on his word)."""
     root = workspace()
     path = root / ".claude" / "settings.json"
-    settings = json.loads(path.read_text()) if path.is_file() else {}
+    settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     lc = str(Path(sys.executable).with_name("lc"))
     if a.action == "show":
         new = {"hooks": door.hooks_block(lc)}
@@ -71,7 +71,7 @@ def cmd_hooks(a: argparse.Namespace) -> int:
         print(door_state.older_line(missing))  # D-220: said before the file that would update it
     if a.write and a.action != "show":
         path.parent.mkdir(exist_ok=True)
-        path.write_text(text + "\n")
+        path.write_text(text + "\n", encoding="utf-8")
         print(f"wrote {path}")
     else:
         print(text if a.action == "show" else f"{path} would become (add --write to write it):\n{text}")

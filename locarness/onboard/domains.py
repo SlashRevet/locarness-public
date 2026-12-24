@@ -103,7 +103,7 @@ def domains_toml(proposal: Proposal) -> str:
 def write_domains(root: Path, proposal: Proposal) -> Path:
     path = root / DOMAINS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(domains_toml(proposal))
+    path.write_text(domains_toml(proposal), encoding="utf-8")
     return path
 
 

@@ -82,7 +82,7 @@ def _sample_test_snippet(ws: Path) -> str:
     files = sorted(tdir.glob("test_*.py"))
     if not files:
         return ""
-    lines = files[-1].read_text(errors="replace").splitlines()
+    lines = files[-1].read_text(errors="replace", encoding="utf-8").splitlines()
     return "\n".join(lines[:30])
 
 
@@ -139,7 +139,7 @@ def run_edge_audit(
     case_names = [str(c.get("name", "")) for c in cleaned]
 
     test_path = ws / AUDIT_FILE
-    test_path.write_text(code)
+    test_path.write_text(code, encoding="utf-8")
     cmd = f"python3 {AUDIT_FILE} -v"
     run_fn = runner or (lambda c, w, t: run_in_sandbox(c, w, timeout=t))
     res = run_fn(cmd, ws, 30)

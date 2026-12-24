@@ -82,7 +82,7 @@ def read_slice_config(ws: Path, *, global_cfg: Path | None = None) -> tuple[list
         if not cfg_file.is_file():
             continue
         try:
-            raw = tomllib.loads(cfg_file.read_text())
+            raw = tomllib.loads(cfg_file.read_text(encoding="utf-8"))
         except Exception:
             continue
         planner_load, default_coder = _merge_toml_section(raw, planner_load, default_coder, coders)
@@ -128,7 +128,7 @@ def inspect_repo(ws: Path, roots: list[str], spec_file: str) -> dict:
     """Summarize files, Python/Rust/C symbols, shared contracts, import graph, tests, and SPEC without dumping raw files."""
     files, shared = [], []
     for p in sorted(files_under(ws, roots)):
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         size = p.stat().st_size
         if p.suffix.lower() not in TEXT_EXTS or size > 500_000:
             files.append({"path": rel, "bytes": size, "binary": True})
@@ -142,7 +142,7 @@ def inspect_repo(ws: Path, roots: list[str], spec_file: str) -> dict:
             top = extract_non_python_symbols(src, p.suffix.lower())
         files.append({"path": rel, "lines": len(src.splitlines()), "symbols": top})
     graph = {k: sorted(v) for k, v in import_graph(ws, roots).items() if v}
-    tests = sorted(str(p.relative_to(ws)) for p in (ws / "tests").glob("test_*.py")) if (ws / "tests").is_dir() else []
+    tests = sorted(p.relative_to(ws).as_posix() for p in (ws / "tests").glob("test_*.py")) if (ws / "tests").is_dir() else []
     spec = (read_text(ws / spec_file) or "")[:1500] if spec_file else ""
     ast_info = init_ast_anchors(ws, roots=roots)
     return {

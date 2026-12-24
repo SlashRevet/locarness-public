@@ -55,7 +55,7 @@ def install_record(ws: Path, assessment: Assessment, goals: str, accept: str, me
     made = _missing_dirs(ws, paths)
     for p, text in texts.items():
         (ws / p).parent.mkdir(parents=True, exist_ok=True)
-        (ws / p).write_text(text)
+        (ws / p).write_text(text, encoding="utf-8")
     try:
         commit = gitops.commit_paths(ws, paths, message)
     except Exception:
@@ -70,7 +70,7 @@ def _missing_dirs(ws: Path, paths: list[str]) -> tuple[str, ...]:
     for p in paths:
         d = (ws / p).parent
         while d != ws and not d.exists():
-            if (rel := str(d.relative_to(ws))) not in out:
+            if (rel := d.relative_to(ws).as_posix()) not in out:
                 out.append(rel)
             d = d.parent
     return tuple(sorted(out, key=lambda r: -len(Path(r).parts)))
@@ -81,7 +81,7 @@ def _remove(ws: Path, written: tuple[tuple[str, str], ...], made: tuple[str, ...
     left = []
     for p, text in written:
         f = ws / p
-        if f.exists() and f.read_text() != text:
+        if f.exists() and f.read_text(encoding="utf-8") != text:
             left.append(p)
         else:
             f.unlink(missing_ok=True)

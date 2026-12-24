@@ -242,7 +242,7 @@ def callers(ws: Path, name: str, exclude: set[str]) -> list[Site]:
     base = name.rsplit(".", 1)[-1]
     out: list[Site] = []
     for p in sorted(ws.rglob("*.py")):
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         if rel in exclude or is_hidden(ws, p) or SKIPPED_DIRS & set(Path(rel).parts):
             continue
         if (source := read_text(p)) is not None:

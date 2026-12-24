@@ -98,7 +98,7 @@ def _fresh(head: str) -> dict:
 def _load_state(state_file: Path | None, head: str, size: int) -> dict:
     if state_file is not None and state_file.is_file():
         try:
-            st = json.loads(state_file.read_text())
+            st = json.loads(state_file.read_text(encoding="utf-8"))
             if st.get("v") == 1 and st.get("head") == head and 0 <= st.get("offset", -1) <= size and isinstance(st.get("ids"), dict):
                 return st
         except (OSError, ValueError):
@@ -109,7 +109,7 @@ def _load_state(state_file: Path | None, head: str, size: int) -> dict:
 def _save_state(state_file: Path, state: dict) -> None:
     state_file.parent.mkdir(parents=True, exist_ok=True)
     tmp = state_file.with_name(state_file.name + f".{os.getpid()}.tmp")
-    tmp.write_text(json.dumps(state, separators=(",", ":")))
+    tmp.write_text(json.dumps(state, separators=(",", ":")), encoding="utf-8")
     os.replace(tmp, state_file)
 
 

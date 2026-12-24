@@ -121,7 +121,7 @@ def read_marks(root: Path) -> list[dict]:
     if not path.is_file():
         return []
     out = []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         try:
             m = json.loads(line)
         except ValueError:

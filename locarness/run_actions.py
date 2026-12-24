@@ -164,7 +164,7 @@ class RunActions:
         p = self._path(args["path"], write=True)
         if isinstance(p, str):
             return p, None
-        rel = str(p.relative_to(self.ws))
+        rel = p.relative_to(self.ws).as_posix()
         if refused := self.hooks.refusal(name, rel):
             return refused, None
         before = read_text(p) if p.is_file() else None
@@ -186,7 +186,7 @@ class RunActions:
             self._count(step_id, bad)
             return f"not applied: {bad.text}. The file is unchanged; send the edit again with that line fixed.", None
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(after)
+        p.write_text(after, encoding="utf-8")
         self.view.on_write(rel, before)  # D-096: the view knows the run's own edits and their text before
         found = missing_methods(before, after, rel)
         for f in found:
@@ -263,7 +263,7 @@ class RunActions:
                 raw = f.read_bytes()
                 if b"\x00" in raw[:1024]:
                     continue
-                rel = str(f.relative_to(self.ws))
+                rel = f.relative_to(self.ws).as_posix()
                 for idx, line in enumerate(raw.decode("utf-8", errors="replace").splitlines(), 1):
                     if pat in line:
                         total += 1

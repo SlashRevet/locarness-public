@@ -76,7 +76,7 @@ def load_plans(ws: Path) -> dict[str, list[dict]]:
     p = ws / ".locarness" / "slice_plans.json"
     if p.is_file():
         try:
-            return json.loads(p.read_text())
+            return json.loads(p.read_text(encoding="utf-8"))
         except Exception:
             return {}
     return {}
@@ -85,7 +85,7 @@ def load_plans(ws: Path) -> dict[str, list[dict]]:
 def save_plans(ws: Path, plans: dict[str, list[dict]]) -> None:
     p = ws / ".locarness" / "slice_plans.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(plans, indent=2) + "\n")
+    p.write_text(json.dumps(plans, indent=2) + "\n", encoding="utf-8")
 
 
 def load_handover(ws: Path) -> dict:
@@ -93,7 +93,7 @@ def load_handover(ws: Path) -> dict:
     if not p.is_file():
         return {}
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return {}
 
@@ -120,8 +120,8 @@ def save_handover_data(ws: Path, data: dict) -> dict:
     p = ws / ".locarness" / "handover.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     data["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    p.write_text(json.dumps(data, indent=2) + "\n")
-    (ws / ".locarness" / "HANDOVER.md").write_text(render_handover_md(data))
+    p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    (ws / ".locarness" / "HANDOVER.md").write_text(render_handover_md(data), encoding="utf-8")
     return data
 
 

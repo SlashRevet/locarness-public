@@ -52,7 +52,7 @@ def rust_crates(root: Path, files: set[str]) -> dict[str, str]:
         if PurePosixPath(f).name != "Cargo.toml":
             continue
         try:
-            data = tomllib.loads((root / f).read_text(errors="replace"))
+            data = tomllib.loads((root / f).read_text(errors="replace", encoding="utf-8"))
         except (OSError, tomllib.TOMLDecodeError):
             continue
         here = PurePosixPath(f).parent
@@ -91,7 +91,7 @@ def rust_name_index(root: Path, files: set[str]) -> dict[str, set[str]]:
     for f in sorted(files):
         if f.endswith(".rs"):
             try:
-                names = rust_names((root / f).read_text(errors="replace"))
+                names = rust_names((root / f).read_text(errors="replace", encoding="utf-8"))
             except OSError:
                 continue
             for n in names:

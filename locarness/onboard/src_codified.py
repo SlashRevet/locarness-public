@@ -49,7 +49,7 @@ def read_shims(root: Path, files: set[str]) -> list[Shim]:
         return []
     out = []
     for f in sorted(folder.glob("d_*.py")):
-        text = f.read_text(errors="replace")
+        text = f.read_text(errors="replace", encoding="utf-8")
         doc = re.search(r'"""(.*?)(?:"""|\n)', text, re.S)
         head = doc.group(1).strip().splitlines()[0] if doc and doc.group(1).strip() else ""
         did = m.group(0) if (m := _ID.search(head)) else "D-" + f.stem.split("_", 1)[1]
@@ -63,7 +63,7 @@ def read_families(root: Path, files: set[str]) -> list[Family]:
     if not path.is_file():
         return []
     out, pending, current = [], [], None
-    for line in path.read_text(errors="replace").splitlines():
+    for line in path.read_text(errors="replace", encoding="utf-8").splitlines():
         if m := re.match(r"\s+import ([\w.]+)\s*$", line):
             pending.append(m.group(1))
         elif m := re.match(r"class (DOM_\w+)\s*:", line):

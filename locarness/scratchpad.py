@@ -31,7 +31,7 @@ def candidates(checkout: Path, root: Path | None = None) -> list[tuple[Path, int
     out = []
     for p in sorted((root or scratch_root(checkout)).glob("*/scratchpad/*.py")):
         try:
-            text = p.read_text(errors="replace")
+            text = p.read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         if p.stem in promoted or THROWAWAY.search("\n".join(text.splitlines()[:HEAD_LINES])):

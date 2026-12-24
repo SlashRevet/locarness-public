@@ -189,7 +189,7 @@ class Run(RunActions):
         return [p for p in out if not any(p.resolve().is_relative_to((self.ws / d).resolve()) for d in self.cfg.protected)]
 
     def file_hashes(self) -> dict[str, str]:
-        return {str(p.relative_to(self.ws)): hashlib.sha256(p.read_bytes()).hexdigest() for p in self._writable_files()}
+        return {p.relative_to(self.ws).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in self._writable_files()}
 
     def _state(self) -> str:
         return hashlib.sha256(json.dumps(self.file_hashes(), sort_keys=True).encode()).hexdigest()

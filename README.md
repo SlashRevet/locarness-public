@@ -1,6 +1,9 @@
 # Locarness
 
-**A stateless, test-verified coding harness for local LLMs — deterministic code, not the model, decides when a task is done.**
+**A stateless, test-verified coding harness for local LLMs. Deterministic code, not the model, decides when a task is done.**
+
+> **Why Locarness? (The Two Truck Drivers)**  
+> Picture two truck drivers given the same delivery route with the same broken gear: a coffee-stained paper map and a trailer that barely holds the cargo. The veteran driver (a frontier or 100B+ model) still makes it to the destination, while the less experienced driver (a small, heavily quantized local model) takes a wrong turn and loses half the load. Instead of spending months retraining the rookie, you upgrade the equipment: **GPS navigation** (AST symbol retrieval), **clear maps for the roads under the coffee stain** (`read_ref` reference manuals), **a modern truck** (stateless prompts, `autosplit`, and `scope_heal`), and **locked cargo straps** (`write_roots`, Docker test gates, and git rollback). Suddenly the veteran finishes faster, and the rookie delivers the entire load safely with zero cargo lost. **That is Locarness**: we do not claim to make a small model's weights smarter, we extract the latent capability already inside them with better engineering infrastructure. *(Why this works against quantization error compounding, backed by our `8/24 → 23/24` and `59/80 → 4` receipts: [docs/MILESTONE_JOURNEY.md](docs/MILESTONE_JOURNEY.md).)*
 
 ```mermaid
 flowchart LR

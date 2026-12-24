@@ -137,7 +137,7 @@ class Config:
         return self.db_file or self.workspace / INTERNAL_DIR / "project.db"
 
     def run_config(self) -> RunConfig:
-        spec = (self.workspace / self.spec_file).read_text() if self.spec_file else ""
+        spec = (self.workspace / self.spec_file).read_text(encoding="utf-8") if self.spec_file else ""
         return RunConfig(
             write_roots=self.write_roots,
             protected=self.protected,
@@ -189,15 +189,15 @@ def init_workspace(workspace: Path) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     cfg = d / "config.toml"
     if not cfg.exists():
-        cfg.write_text(DEFAULT_TOML)
-    (d / ".gitignore").write_text("*\n")  # the store and config never enter the project's history
+        cfg.write_text(DEFAULT_TOML, encoding="utf-8")
+    (d / ".gitignore").write_text("*\n", encoding="utf-8")  # the store and config never enter the project's history
     return cfg
 
 
 def load_config(workspace: Path) -> Config:
     ws = Path(workspace).resolve()
     path = ws / INTERNAL_DIR / "config.toml"
-    data = tomllib.loads(path.read_text()) if path.exists() else {}
+    data = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     m, r = data.get("model", {}), data.get("run", {})
     cfg = Config(ws)
     cfg.base_url = m.get("base_url", cfg.base_url)

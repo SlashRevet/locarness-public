@@ -93,7 +93,7 @@ def _is_allowed_root(ws: Path, rel_path: str, allowed_roots: list[str]) -> Path 
         return None
     target = (root / clean).resolve()
     try:
-        rel_norm = str(target.relative_to(root))
+        rel_norm = target.relative_to(root).as_posix()
     except ValueError:
         return None
     for allowed in allowed_roots:

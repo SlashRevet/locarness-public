@@ -162,8 +162,8 @@ def write_escalation_bundle(ws: Path, failure_id: str, *, max_ast_chars: int = 1
     esc_dir = ws / ESCALATIONS_DIR
     esc_dir.mkdir(parents=True, exist_ok=True)
     out_path = esc_dir / f"escalation_{fid}.md"
-    out_path.write_text(md)
+    out_path.write_text(md, encoding="utf-8")
     rec["status"] = "escalated"
-    rec["escalation_bundle"] = str(out_path.relative_to(ws))
+    rec["escalation_bundle"] = out_path.relative_to(ws).as_posix()
     save_failures(ws, records)
     return {"ok": True, "failure_id": fid, "bundle_path": str(out_path), "relative_path": rec["escalation_bundle"], "bytes": len(md)}

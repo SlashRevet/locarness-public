@@ -198,7 +198,7 @@ class LlamaServerBackend:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         with open(self._log, "ab") as log:
             proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)  # detached
-        (self.state_dir / "llama-server.pid").write_text(str(proc.pid))
+        (self.state_dir / "llama-server.pid").write_text(str(proc.pid), encoding="utf-8")
         return proc
 
     def _healthy(self, proc: subprocess.Popen) -> bool:
@@ -221,7 +221,7 @@ class LlamaServerBackend:
 
     def _pid(self) -> int | None:
         path = self.state_dir / "llama-server.pid"
-        return int(path.read_text()) if path.is_file() and path.read_text().strip().isdigit() else None
+        return int(path.read_text(encoding="utf-8")) if path.is_file() and path.read_text(encoding="utf-8").strip().isdigit() else None
 
     def _get(self, path: str) -> dict | None:
         try:

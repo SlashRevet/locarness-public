@@ -25,7 +25,7 @@ def add_parsers(sub) -> None:
 
 
 def request_of(a: argparse.Namespace) -> str:
-    return a.goal if a.goal is not None else a.goal_file.read_text().strip()
+    return a.goal if a.goal is not None else a.goal_file.read_text(encoding="utf-8").strip()
 
 
 def print_answer(answer: dict) -> int:
@@ -39,7 +39,7 @@ def print_answer(answer: dict) -> int:
 
 
 def cmd_goals(a: argparse.Namespace, h) -> None:
-    code = print_answer(h.check_goals(a.record.read_text(), request_of(a), a.accept, a.goals))
+    code = print_answer(h.check_goals(a.record.read_text(encoding="utf-8"), request_of(a), a.accept, a.goals))
     if code:
         sys.exit(code)
 
@@ -47,7 +47,7 @@ def cmd_goals(a: argparse.Namespace, h) -> None:
 def add_with_record(a: argparse.Namespace, h) -> None:
     """`lc item add ... --record FILE --goals PATH`: prints the item's id first, as `item add` does, then the sentences; or the problems, exit 1, nothing added."""
     hooks = [x for x in a.hooks.split(",") if x]
-    out = h.add_item(a.title, a.goal, a.primary, a.accept, a.touches, a.budget, a.frame, hooks, a.goals, a.record.read_text())
+    out = h.add_item(a.title, a.goal, a.primary, a.accept, a.touches, a.budget, a.frame, hooks, a.goals, a.record.read_text(encoding="utf-8"))
     if out["added"]:
         print(out["id"])
         print_answer(out)

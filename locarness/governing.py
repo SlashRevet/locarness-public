@@ -37,7 +37,7 @@ class Lookup:
         shims = (root / SHIM_DIR / "decisions").glob("d_*.py") if (root / SHIM_DIR / "decisions").is_dir() else []
         for shim in sorted(shims):
             did = f"D-{shim.stem[2:]}"
-            text = shim.read_text(errors="replace")
+            text = shim.read_text(errors="replace", encoding="utf-8")
             if doc := re.search(r'"""(.*?)(?:"""|\n)', text, re.S):
                 self.heads[did] = re.sub(rf"^{re.escape(did)}\s*", "", doc.group(1).strip().splitlines()[0] if doc.group(1).strip() else "")
             for module, name in _IMPORT.findall(text):

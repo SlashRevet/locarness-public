@@ -68,7 +68,7 @@ def user_findings(root: Path, shape: Shape, decisions_file: str, head: str):
     path = decisions_file if decisions_file in shape.files else next(iter(shape.decision_files), None)
     if not path:
         return [], 0, None, ""
-    text = (root / path).read_text(errors="replace")
+    text = (root / path).read_text(errors="replace", encoding="utf-8")
     name, head = (choose_head(text) if not head else ("configured", head))
     entries, unparsed = parse_entries(text, head)
     found = [Finding("user", title, body, f"{path}:{line}", (path,), confirmed=True, foreign_id=fid) for fid, title, body, line in entries]

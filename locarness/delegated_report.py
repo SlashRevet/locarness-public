@@ -80,7 +80,7 @@ def goal_count(ws: Path, goals: str, commit: str | None) -> int | None:
         if text.returncode == 0:
             with tempfile.TemporaryDirectory() as d:
                 f = Path(d) / Path(goals).name
-                f.write_text(text.stdout)
+                f.write_text(text.stdout, encoding="utf-8")
                 return len(goals_of(f))
     return len(goals_of(path)) if path.is_file() else None
 

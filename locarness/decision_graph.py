@@ -74,7 +74,7 @@ class MarkdownLog:
         self.path = path
 
     def entries(self) -> list[Entry]:
-        text = self.path.read_text()
+        text = self.path.read_text(encoding="utf-8")
         heads = list(_HEAD.finditer(text))
         out = []
         for i, h in enumerate(heads):
@@ -144,7 +144,7 @@ class Index:
             for py in sorted((root / r).rglob("*.py")) if (root / r).is_dir() else []:
                 if "__pycache__" in py.parts:
                     continue
-                self._add(py.relative_to(root).as_posix(), py.read_text())
+                self._add(py.relative_to(root).as_posix(), py.read_text(encoding="utf-8"))
 
     def _add(self, rel: str, source: str) -> None:
         self.filemap[Path(rel).name].add(rel)
@@ -294,13 +294,13 @@ def write(files: dict[str, str], root: Path) -> list[str]:
             old.unlink()
     for rel, content in files.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
-        (root / rel).write_text(content)
+        (root / rel).write_text(content, encoding="utf-8")
     return sorted(files)
 
 
 def stale(files: dict[str, str], root: Path) -> list[str]:
     """Paths whose committed content differs from the rendering, plus missing and extra files; [] when current."""
-    out = [rel for rel, content in files.items() if not (root / rel).is_file() or (root / rel).read_text() != content]
+    out = [rel for rel, content in files.items() if not (root / rel).is_file() or (root / rel).read_text(encoding="utf-8") != content]
     present = {p.relative_to(root).as_posix() for p in (root / SHIM_DIR).rglob("*.py")} if (root / SHIM_DIR).is_dir() else set()
     return sorted(set(out) | (present - set(files)))
 

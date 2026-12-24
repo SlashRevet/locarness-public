@@ -68,14 +68,14 @@ class TestFirst(Hook):
             self.stats["ready_refused"] += 1
             return f"TEST-1: tests_ready refused: {problem}"
         # unittest counts a module that can't import as 1 test, so the methods are counted in the source
-        methods = sum(len(re.findall(r"^\s+def test\w*\(", f.read_text(), re.M)) for f in files)
+        methods = sum(len(re.findall(r"^\s+def test\w*\(", f.read_text(encoding="utf-8"), re.M)) for f in files)
         self.phase, self.stats["ready_step"], self.stats["tests"] = "implement", self.ctx.step(), methods
         return f"TEST-1: accepted, your tests fail on the current code as they should. {self.folder}/ is now frozen.\n{out[-800:]}"
 
     def _problem(self, files: list[Path]) -> tuple[str | None, str]:
         if not files:
             return f"no test files: write {self.folder}/test_<something>.py first", ""
-        rels = " ".join(shlex.quote(str(f.relative_to(self.ctx.ws))) for f in files)
+        rels = " ".join(shlex.quote(f.relative_to(self.ctx.ws).as_posix()) for f in files)
         code, out = self.ctx.run_check(f"python3 -c {shlex.quote(_COMPILE)} {rels}", "model tests compile")
         if code != 0:
             return f"your tests do not compile:\n{out}", out

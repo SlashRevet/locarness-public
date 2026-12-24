@@ -44,7 +44,7 @@ def claims(line: str) -> list[Claim]:
 
 def _wired_hooks(root: Path) -> str:
     settings = root / ".claude" / "settings.json"
-    return json.dumps(json.loads(settings.read_text())) if settings.is_file() else ""
+    return json.dumps(json.loads(settings.read_text(encoding="utf-8"))) if settings.is_file() else ""
 
 
 def missing(claim: Claim, root: Path) -> str:
@@ -53,11 +53,11 @@ def missing(claim: Claim, root: Path) -> str:
         file, _, name = claim.ref.partition("::")
         if not (root / file).is_file():
             return f"{claim.ref}: no such file"
-        if name and not re.search(rf"^def {name}\(", (root / file).read_text(), re.M):
+        if name and not re.search(rf"^def {name}\(", (root / file).read_text(encoding="utf-8"), re.M):
             return f"{claim.ref}: no such test"
         return ""
     if claim.kind == "break":
-        ids = {c["id"] for c in tomllib.loads((root / "tests" / "break_checks.toml").read_text())["check"]}
+        ids = {c["id"] for c in tomllib.loads((root / "tests" / "break_checks.toml").read_text(encoding="utf-8"))["check"]}
         return "" if claim.ref in ids else f"break check {claim.ref}: not in tests/break_checks.toml"
     if claim.kind == "hook":
         if not (root / claim.ref).is_file():

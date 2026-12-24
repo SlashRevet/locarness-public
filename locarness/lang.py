@@ -50,7 +50,7 @@ class Language:
         """The goals files, workspace-relative (shown to the model and proven): the item's own, else every one."""
         if own:
             return [own]  # GOALS-own-proven: the proof command runs the item's own goals file alone
-        return [str(p.relative_to(ws)) for p in sorted((ws / self.proof_dir).glob(self.proof_glob))]
+        return [p.relative_to(ws).as_posix() for p in sorted((ws / self.proof_dir).glob(self.proof_glob))]
 
     def show_paths(self, ws: Path, own: str = "") -> list[str]:
         """What the prove hook shows: the item's own goals file; else Python's whole proof folder (as before) and Rust's goals

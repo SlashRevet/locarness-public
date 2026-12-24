@@ -58,7 +58,7 @@ def rule_units(root: Path) -> list[Unit]:
     """docs/RULES.md's entries (`locarness/rules.py`, the one parser), else CLAUDE.md's paragraphs."""
     if rules := load_rules(root):
         return [Unit(f"RULE {r.id}", "rule", r.title, r.text) for r in rules]
-    paras = [p.strip() for p in (root / "CLAUDE.md").read_text().split("\n\n")] if (root / "CLAUDE.md").is_file() else []
+    paras = [p.strip() for p in (root / "CLAUDE.md").read_text(encoding="utf-8").split("\n\n")] if (root / "CLAUDE.md").is_file() else []
     return [Unit(f"CLAUDE.md ¶{i}", "rule", p.splitlines()[0][:120], p) for i, p in enumerate(paras) if p and not p.startswith("#")]
 
 

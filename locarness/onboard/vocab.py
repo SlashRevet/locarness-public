@@ -90,7 +90,7 @@ def python_terms(root: Path, files: set[str], proposal: Proposal) -> list[Term]:
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore", SyntaxWarning)  # a foreign file's bad escape is its own business
-                sigs = public_signatures((root / f).read_text())
+                sigs = public_signatures((root / f).read_text(encoding="utf-8"))
         except (OSError, SyntaxError, ValueError, UnicodeDecodeError):
             continue
         out += [Term(f"sym:{_module(f)}.{s.name}", s.name, f, s.kind, proposal.tag_of(f)) for s in sigs.values()]
@@ -141,7 +141,7 @@ def refresh_vocabulary(root: Path, files: list[str]) -> int | None:
     path = root / VOCAB_FILE
     if not path.is_file():
         return None
-    old = [Term(**d) for d in json.loads(path.read_text())]
+    old = [Term(**d) for d in json.loads(path.read_text(encoding="utf-8"))]
     new = refreshed_terms(root, old, files)
     write_vocabulary(root, new)
     return len(set(map(_key, new)) ^ set(map(_key, old)))
@@ -176,7 +176,7 @@ class _Fixed:
 
 def _read(p: Path) -> str | None:
     try:
-        return p.read_text()
+        return p.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -184,7 +184,7 @@ def _read(p: Path) -> str | None:
 def write_vocabulary(root: Path, terms: list[Term]) -> Path:
     path = root / VOCAB_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps([asdict(t) for t in terms], indent=0) + "\n")
+    path.write_text(json.dumps([asdict(t) for t in terms], indent=0) + "\n", encoding="utf-8")
     return path
 
 

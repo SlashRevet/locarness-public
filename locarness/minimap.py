@@ -52,7 +52,7 @@ def definitions(ws: Path, roots: list[str]) -> dict[str, set[str]]:
     for p in files_under(ws, roots):
         if p.suffix != ".py" or (source := read_text(p)) is None:
             continue
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         for qualified in public_signatures(source):
             for part in qualified.split("."):
                 out.setdefault(part, set()).add(rel)

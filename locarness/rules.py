@@ -38,7 +38,7 @@ def parse_rules(text: str) -> list[Rule]:
 
 def load_rules(root: Path) -> list[Rule]:
     path = root / "docs" / "RULES.md"
-    return parse_rules(path.read_text()) if path.is_file() else []
+    return parse_rules(path.read_text(encoding="utf-8")) if path.is_file() else []
 
 
 # --- S9 (R-009): a rule's reach over the domains, derived from where the decisions citing its anchors live ---------------
@@ -88,7 +88,7 @@ def read_weights(root: Path) -> dict[str, dict[str, float]]:
     if not shim.is_file():
         return {}
     out = {}
-    for node in ast.parse(shim.read_text()).body:
+    for node in ast.parse(shim.read_text(encoding="utf-8")).body:
         if isinstance(node, ast.ClassDef):
             fields = {t.id: s.value for s in node.body if isinstance(s, ast.Assign) for t in s.targets if isinstance(t, ast.Name)}
             if "ID" in fields and "WEIGHTS" in fields:

@@ -138,7 +138,7 @@ def leaks(kit: Path, hand_texts: list[str]) -> list[str]:
     at least half of a hand text's significant lines (a copy of the goals file under another name), never for a line or two."""
     found = []
     for path in sorted(p for p in kit.rglob("*") if p.is_file()):
-        lines, rel = significant(path.read_text(errors="replace")), path.relative_to(kit)
+        lines, rel = significant(path.read_text(errors="replace", encoding="utf-8")), path.relative_to(kit)
         for text in hand_texts:
             secret = significant(text)
             shared = lines & secret

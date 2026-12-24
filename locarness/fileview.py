@@ -85,7 +85,7 @@ class FileView:
         prompt showed one of the workspace's test files and nothing named the others."""
         lines = []
         for root in self.cfg.list_roots:
-            names = [str(p.relative_to(self.ws)) for p in files_under(self.ws, [root]) if p.name != "__init__.py"]
+            names = [p.relative_to(self.ws).as_posix() for p in files_under(self.ws, [root]) if p.name != "__init__.py"]
             if names:
                 shown = self.shown_above()
                 lines.append(f"Files in {root}/ (read_file shows one): " + ", ".join(n + (" (shown above)" if n in shown else "") for n in names))
@@ -138,7 +138,7 @@ class WholeView(ClippedView):
     def shown(self, file_clip: int, max_files: int | None = None) -> str:
         """Files under the roots and the pinned ones, each whole or, above the cap, listed by size and names:
         nothing the model sees here is ever a cut copy (D-072)."""
-        paths = [str(p.relative_to(self.ws)) for p in files_under(self.ws, self.roots)]
+        paths = [p.relative_to(self.ws).as_posix() for p in files_under(self.ws, self.roots)]
         paths += [rel for rel in self.pinned if rel not in paths and (self.ws / rel).is_file()]
         cutting = max_files is not None and self.ranking is not None
         if cutting:  # FEED-1-cut: under a cut the ranking says which files are whole; under budget the path order stays
@@ -379,7 +379,7 @@ def _lines(n: ast.AST) -> tuple[int, int]:
 
 def listing(ws: Path, d: Path) -> str:
     """A missed read's directory listing (D-067, `list_dir_on_miss`): the visible entries, at most MAX_LISTED."""
-    rel = str(d.relative_to(ws)) if d.is_relative_to(ws) else str(d)
+    rel = d.relative_to(ws).as_posix() if d.is_relative_to(ws) else str(d)
     entries = dir_entries(ws, d)
     if entries is None:
         return f"no such directory: {rel}"

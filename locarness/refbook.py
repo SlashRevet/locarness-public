@@ -35,7 +35,7 @@ def _ref_files(ws: Path, ref_roots: list[str]) -> list[Path]:
 
 def _parse_sections(path: Path, ws: Path) -> list[tuple[str, str, str]]:
     """Return [(rel_path, heading, body)] for each Markdown heading section in `path`."""
-    rel = str(path.relative_to(ws))
+    rel = path.relative_to(ws).as_posix()
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     sections: list[tuple[str, str, str]] = []
     cur_head = path.stem
@@ -59,7 +59,7 @@ def ref_toc(ws: Path, ref_roots: list[str], max_headings: int = 80) -> str:
         return ""
     lines: list[str] = []
     for p in _ref_files(ws, ref_roots):
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         heads = [h for _, h, _ in _parse_sections(p, ws)]
         if heads:
             lines.append(f"- `{rel}`: " + " | ".join(heads[:max_headings]))

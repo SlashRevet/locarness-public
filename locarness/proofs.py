@@ -29,7 +29,7 @@ class Goal:
 
 def goals(path: Path) -> list[Goal]:
     """The goals of one proof file: its classes' test methods, in file order."""
-    tree = ast.parse(path.read_text(), filename=str(path))
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     return [
         Goal(fn.name, _first_line(ast.get_docstring(fn)))
         for cls in tree.body if isinstance(cls, ast.ClassDef)
@@ -54,7 +54,7 @@ _RS_TEST = re.compile(r"((?:^[ \t]*///[^\n]*\n)*)[ \t]*#\[test\]\s*\n(?:[ \t]*#\
 def goals_rs(path: Path) -> list[Goal]:
     """D-108: the goals of one Rust goals file: every `#[test] fn`, its sentence the `///` line(s) right above it."""
     out = []
-    for doc, name in _RS_TEST.findall(path.read_text()):
+    for doc, name in _RS_TEST.findall(path.read_text(encoding="utf-8")):
         lines = [l.strip()[3:].strip() for l in doc.strip().splitlines() if l.strip().startswith("///")]
         out.append(Goal(name, lines[0] if lines else ""))
     return out

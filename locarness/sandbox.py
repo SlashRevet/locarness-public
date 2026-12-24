@@ -40,7 +40,9 @@ def user_args() -> list[str]:
         except Exception:
             info = ""
         _ROOTLESS = "name=rootless" in info
-    return [] if _ROOTLESS else ["--user", f"{os.getuid()}:{os.getgid()}"]  # SANDBOX-user: no --user under rootless docker
+    if _ROOTLESS or not hasattr(os, "getuid"):
+        return []  # SANDBOX-user: no --user under rootless docker or Windows
+    return ["--user", f"{os.getuid()}:{os.getgid()}"]
 
 
 _ROOTLESS: bool | None = None

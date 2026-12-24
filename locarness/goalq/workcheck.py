@@ -39,7 +39,7 @@ class WorkspaceCheck:
         try:
             for p in paths:
                 p.parent.mkdir(parents=True, exist_ok=True)
-                p.write_text(rendered.text if p == paths[0] else "")
+                p.write_text(rendered.text if p == paths[0] else "", encoding="utf-8")
             r = run_in_sandbox(self.lang.proof_cmd(self.ws, self.goals), self.ws, timeout=self.cfg.test_timeout, **self.cfg.sandbox)
             return READERS[self.lang.name](r.exit_code, r.output, tuple(q.test_name for q in qf.questions))
         finally:

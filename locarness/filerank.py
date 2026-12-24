@@ -60,7 +60,7 @@ class Ranking:
 def named_files(ws: Path, request: str, roots: list[str], suffixes: tuple[str, ...], contracts_live: bool) -> list[str]:
     """The files the request names, workspace-relative, in order of first mention: a backticked path by its tail, a
     backticked name by the one file declaring it."""
-    all_paths = [str(p.relative_to(ws)) for p in files_under(ws, roots)]
+    all_paths = [p.relative_to(ws).as_posix() for p in files_under(ws, roots)]
     out: list[str] = []
     for span in _BACKTICK.findall(request):
         span = span.strip()

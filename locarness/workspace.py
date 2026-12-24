@@ -8,7 +8,7 @@ from pathlib import Path
 def read_text(p: Path) -> str | None:
     """The file's text, or None for a binary or unreadable file."""
     try:
-        return p.read_text()
+        return p.read_text(encoding="utf-8")
     except (UnicodeDecodeError, OSError):
         return None
 

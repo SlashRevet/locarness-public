@@ -168,7 +168,7 @@ def index_workspace(ws: Path, roots: list[str] | None = None, *, god_line_thresh
     for p in sorted(files_under(ws, scan_roots)):
         if p.suffix.lower() not in SOURCE_EXTS:
             continue
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         line_count, syms = index_file(ws, rel)
         files_meta[rel] = {"anchor": f"file:{rel}", "lines": line_count, "symbol_count": len(syms), "oversized": line_count > god_line_threshold}
         for s in syms:
@@ -205,7 +205,7 @@ def init_ast_anchors(ws: Path, roots: list[str] | None = None, *, god_line_thres
     idx = index_workspace(ws, roots=roots, god_line_threshold=god_line_threshold)
     out_path = ws / ANCHORS_FILE
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(idx, indent=2) + "\n")
+    out_path.write_text(json.dumps(idx, indent=2) + "\n", encoding="utf-8")
     return {
         "ok": True,
         "workspace": str(ws),
@@ -221,7 +221,7 @@ def load_ast_anchors(ws: Path) -> dict | None:
     if not p.is_file():
         return None
     try:
-        return json.loads(p.read_text())
+        return json.loads(p.read_text(encoding="utf-8"))
     except Exception:
         return None
 

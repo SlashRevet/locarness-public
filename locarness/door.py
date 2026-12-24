@@ -48,7 +48,7 @@ def session_start(root: Path) -> str:
     terms, built = load_vocabulary(root)
     shims = len(list((root / SHIMS).glob("d_*.py"))) if (root / SHIMS).is_dir() else 0
     source = f"{shims} codified decisions" if shims else _store_decisions_said(root)  # DOOR-start
-    domains = len(re.findall(r"^\[\[domain\]\]", (root / DOMAINS).read_text(), re.M)) if (root / DOMAINS).is_file() else 0
+    domains = len(re.findall(r"^\[\[domain\]\]", (root / DOMAINS).read_text(encoding="utf-8"), re.M)) if (root / DOMAINS).is_file() else 0
     named = "domains" if domains_named(root) else "proposed domains, not named yet (answers leave them out)"
     vocab = f"a vocabulary of {len(terms)} names (written {built})" if terms else "no vocabulary yet (`lc start --initial` builds it)"
     return (f"[LOCARNESS] {root.name}: {domains} {named}, {source}, {vocab}. Before a read or edit the file's decisions "
@@ -328,7 +328,7 @@ def closing_lines(root: Path) -> list[str]:
     yet; one line and the way back when they are."""
     path = root / SETTINGS
     try:
-        settings = json.loads(path.read_text()) if path.is_file() else {}
+        settings = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
     except (OSError, json.JSONDecodeError) as e:
         return [f"The door for Claude Code (D-127): {SETTINGS} cannot be read ({e}); fix it, then `lc hooks install` shows what would be written."]
     state, missing = door_state.install_state(installed_events(settings), set(hooks_block("lc")))

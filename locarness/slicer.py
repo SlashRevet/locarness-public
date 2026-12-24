@@ -69,7 +69,7 @@ def goal_reaches(ws: Path, proof: Path, roots: list[str]) -> list[GoalReach]:
     """Each goal of the proof file, in file order, with the project files its called names are defined in. D-207: a class the
     goal builds only the way its constructor already allows reaches nothing (a); a name the proof imports from a project module
     and the start state lacks reaches that module's file (b); either misfit marks the goal as carrying a change signal (c)."""
-    tree = ast.parse(proof.read_text(), filename=str(proof))
+    tree = ast.parse(proof.read_text(encoding="utf-8"), filename=str(proof))
     defs = definitions(ws, roots)
     imported = _project_imports(tree, {Path(r).name for r in roots})
     takes = class_constructors(ws, roots)
@@ -204,7 +204,7 @@ def _files_of(group: list[GoalReach]) -> frozenset[str]:
 
 def import_graph(ws: Path, roots: list[str]) -> dict[str, set[str]]:
     """file -> the project files it imports (`from .x import y`, `from . import x`, `from pkg.x import y`), by `ast`."""
-    files = {str(p.relative_to(ws)) for p in files_under(ws, roots) if p.suffix == ".py"}
+    files = {p.relative_to(ws).as_posix() for p in files_under(ws, roots) if p.suffix == ".py"}
     graph: dict[str, set[str]] = {}
     for rel in sorted(files):
         tree = _parse(read_text(ws / rel))
@@ -250,7 +250,7 @@ def kept_contracts(ws: Path, roots: list[str], slice_files: frozenset[str], all_
     files; most-called inside the slice first. The line is MAP-9's own plus the return arity when the body shows it."""
     out: list[tuple[int, Kept]] = []
     for p in files_under(ws, roots):
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         if p.suffix != ".py" or rel in all_files or (source := read_text(p)) is None:
             continue
         for name, sig in public_signatures(source).items():

@@ -35,7 +35,7 @@ def _git(root: Path, *args: str) -> str:
 def _hooks_installed(root: Path) -> bool:
     common = _git(root, "rev-parse", "--git-common-dir")
     hook = (root / common / "hooks" / "post-commit") if common else None
-    return bool(hook and hook.is_file() and HOOK_MARKER in hook.read_text(errors="replace"))
+    return bool(hook and hook.is_file() and HOOK_MARKER in hook.read_text(errors="replace", encoding="utf-8"))
 
 
 def graph_state(root: Path) -> GraphState:

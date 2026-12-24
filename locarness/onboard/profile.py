@@ -31,7 +31,7 @@ class Profile:
 
 def _toml(root: Path, name: str) -> dict:
     try:
-        return tomllib.loads((root / name).read_text())
+        return tomllib.loads((root / name).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
         return {}
 
@@ -50,7 +50,7 @@ def _pyproject(root: Path, shape: Shape) -> tuple[dict, tuple[str, ...], str | N
         return {}, (), None
     project = data.get("project", {})
     scripts = tuple(project.get("scripts", {}).keys())
-    uses_pytest = "pytest" in (root / "pyproject.toml").read_text() if (root / "pyproject.toml").is_file() else False
+    uses_pytest = "pytest" in (root / "pyproject.toml").read_text(encoding="utf-8") if (root / "pyproject.toml").is_file() else False
     tests = shape.test_dirs[0] if shape.test_dirs else "tests"
     cmd = "python3 -m pytest -q" if uses_pytest else f"python3 -m unittest discover -s {tests} -t ."
     return project, scripts, cmd
@@ -58,7 +58,7 @@ def _pyproject(root: Path, shape: Shape) -> tuple[dict, tuple[str, ...], str | N
 
 def _package_json(root: Path) -> tuple[dict, tuple[str, ...], str | None]:
     try:
-        data = json.loads((root / "package.json").read_text())
+        data = json.loads((root / "package.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, UnicodeDecodeError):
         return {}, (), None
     bins = data.get("bin", {})
@@ -93,7 +93,7 @@ def project_profile(root: Path, shape: Shape) -> Profile:
     if not manifest:
         manifest, entries, cmd = _pyproject(root, shape)
     readme = next((f for f in shape.files if f.lower() in ("readme.md", "readme.rst", "readme.txt", "readme")), None)
-    title, lead = readme_title_and_lead((root / readme).read_text(errors="replace")) if readme else (None, None)
+    title, lead = readme_title_and_lead((root / readme).read_text(errors="replace", encoding="utf-8")) if readme else (None, None)
     docs = tuple(f for f in shape.files if f.lower().endswith(".md") and (f.startswith("docs/") or f == readme))
     return Profile(manifest.get("name"), manifest.get("description"), title, lead, entries, cmd, docs)
 

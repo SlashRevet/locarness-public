@@ -65,7 +65,7 @@ def propose(graph: dict, target: int = 10, scope: Callable[[str], bool] = in_sco
 
 
 def load_graph(root: Path) -> dict:
-    return json.loads((root / "graphify-out" / "graph.json").read_text())
+    return json.loads((root / "graphify-out" / "graph.json").read_text(encoding="utf-8"))
 
 
 __all__ = ["EXCLUDE", "SCOPE", "in_scope", "load_graph", "module_graph", "propose"]

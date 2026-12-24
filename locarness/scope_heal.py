@@ -142,7 +142,7 @@ def _find_c_def_file(ws: Path, symbol: str) -> str | None:
             continue
         try:
             if pat.search(p.read_text(encoding="utf-8", errors="ignore")):
-                return str(p.relative_to(ws))
+                return p.relative_to(ws).as_posix()
         except Exception:
             continue
     return None

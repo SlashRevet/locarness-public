@@ -46,7 +46,7 @@ class Definitions:
 
     def _file_defs(self, rel: str) -> list:
         if rel not in self._defs:
-            self._defs[rel] = definitions(rel, (self.root / rel).read_text(errors="replace"))
+            self._defs[rel] = definitions(rel, (self.root / rel).read_text(errors="replace", encoding="utf-8"))
         return self._defs[rel]
 
     def locate(self, subject: str) -> tuple[str, str] | None:
@@ -68,7 +68,7 @@ class Definitions:
 
     def header(self, rel: str, span: tuple[int, int]) -> str:
         """A definition's signature: its first line to the line that opens the body (`{` or a trailing `:`), at most HEADER_LINES lines."""
-        lines = (self.root / rel).read_text(errors="replace").splitlines()[span[0] - 1:span[1]]
+        lines = (self.root / rel).read_text(errors="replace", encoding="utf-8").splitlines()[span[0] - 1:span[1]]
         out = []
         for line in lines[:HEADER_LINES]:
             out.append(line.rstrip())
@@ -143,7 +143,7 @@ class Definitions:
         return self._types
 
     def _lines(self, rel: str) -> list[str]:
-        return (self.root / rel).read_text(errors="replace").splitlines()
+        return (self.root / rel).read_text(errors="replace", encoding="utf-8").splitlines()
 
     def _body(self, name: str) -> str:
         """The definition of a type as the file has it; one longer than MAX_LINES is cut and says how much."""

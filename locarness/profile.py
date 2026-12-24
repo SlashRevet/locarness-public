@@ -78,9 +78,9 @@ def _largest_module(ws: Path, roots: list[str]) -> str:
     best, size = "", -1
     for root in roots:
         for p in sorted((ws / root).rglob("*.py")):
-            n = len(p.read_text(errors="replace").splitlines())
+            n = len(p.read_text(errors="replace", encoding="utf-8").splitlines())
             if n > size:
-                best, size = str(p.relative_to(ws)), n
+                best, size = p.relative_to(ws).as_posix(), n
     return best
 
 

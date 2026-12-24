@@ -57,8 +57,8 @@ def derived_state(root: Path) -> str:
     for did, (state, _, _) in decision_states(root).items():
         states.setdefault(state, []).append(did)
     open_r = [f"{r.id} {r.title}" for r in RulingsLog(root / "docs" / "RULINGS.md").rulings() if r.open]
-    checks = len(re.findall(r"^\[\[check\]\]", (root / "tests" / "break_checks.toml").read_text(), re.M))
-    tests = sum(len(re.findall(r"^def test_", p.read_text(), re.M)) for p in sorted((root / "tests").glob("test_*.py")))
+    checks = len(re.findall(r"^\[\[check\]\]", (root / "tests" / "break_checks.toml").read_text(encoding="utf-8"), re.M))
+    tests = sum(len(re.findall(r"^def test_", p.read_text(encoding="utf-8"), re.M)) for p in sorted((root / "tests").glob("test_*.py")))
     lines = ["- last commits (the handover's own excluded; where they live is section 2's job: a branch name here would go stale "
              "the moment the branch is merged):", *[f"  - `{c[:120]}`" for c in commits],
              f"- decisions: {sum(len(v) for v in states.values())}, newest {max(decision_states(root), default='-')}; "

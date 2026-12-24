@@ -33,7 +33,7 @@ def rust_test_files(root: Path, shape: Shape) -> list[str]:
     for f in shape.files:
         if f.endswith(".rs"):
             try:
-                if "#[test]" in (root / f).read_text(errors="replace"):
+                if "#[test]" in (root / f).read_text(errors="replace", encoding="utf-8"):
                     out.append(f)
             except OSError:
                 continue
@@ -106,7 +106,7 @@ def test_findings(root: Path, shape: Shape):
     tests_here = set(test_files(shape)) | set(rust_test_files(root, shape))
     for f in sorted(tests_here):
         try:
-            source = (root / f).read_text(errors="replace")
+            source = (root / f).read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         tests = python_tests(f, source) if f.endswith(".py") else [(name, "") for name in rust_tests(source)]

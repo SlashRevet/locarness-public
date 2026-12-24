@@ -73,7 +73,7 @@ class BriefResult:
 # -- the prompt ---------------------------------------------------------------------------------------
 def python_files(ws: Path, roots: list[str]) -> dict[str, str]:
     """`{relative path: text}` of every `.py` under the roots, sorted by path."""
-    found = {str(p.relative_to(ws)): text for p in files_under(ws, roots) if p.suffix == ".py" and (text := read_text(p)) is not None}
+    found = {p.relative_to(ws).as_posix(): text for p in files_under(ws, roots) if p.suffix == ".py" and (text := read_text(p)) is not None}
     return dict(sorted(found.items()))
 
 

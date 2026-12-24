@@ -82,7 +82,7 @@ def verdict(instances: list[Instance], log: LoadLog | None, log_problem: str, ex
         out.append(f"the engine's load log cannot be used: {log_problem}")
         return out
     out += [m for m in (_differs("n_slots (load log)", expected.parallel, log.n_slots), _differs("n_ctx_slot (load log)", expected.context, log.n_ctx)) if m]
-    if one and not log.path.endswith(instances[0].path):
+    if one and not log.path.replace("\\", "/").lower().endswith(instances[0].path.replace("\\", "/").lower()):
         out.append(f"model file (load log): expected a path ending {instances[0].path!r} (the loaded model's), found {log.path!r}")
     if one and None not in (instances[0].context, log.n_ctx) and instances[0].context != log.n_ctx:
         out.append(f"the two sources disagree on the context: lms ps says {instances[0].context}, the load log says {log.n_ctx}")
@@ -104,7 +104,7 @@ def check_load(expected: Expected, log_root: Path | None = None) -> list[str]:
         problem = f"no log file under {log_root or LOG_ROOT}"
     else:
         try:
-            log = read_load_log(path.read_text(errors="replace"))
+            log = read_load_log(path.read_text(errors="replace", encoding="utf-8"))
         except OSError as e:
             problem = f"{path} cannot be read ({e})"
         if log is None and not problem:
@@ -122,7 +122,7 @@ def read_engine(cfg, log_root: Path | None = None) -> Engine:
     if path is None:
         return unknown(f"no log file under {log_root or LOG_ROOT}")
     try:
-        log = read_load_log(path.read_text(errors="replace"))
+        log = read_load_log(path.read_text(errors="replace", encoding="utf-8"))
     except OSError as e:
         return unknown(f"the load log cannot be read ({e.__class__.__name__})")
     return read_lmstudio_engine(log.path) if log else unknown("the newest load log holds no load")

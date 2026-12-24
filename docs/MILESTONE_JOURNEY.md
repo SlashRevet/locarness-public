@@ -20,6 +20,13 @@
 
 ## Three Unexpected Discoveries Along the Way
 
+### Why It Works: Breaking Quantization Error Compounding
+Quantization research shows that low-bit weights (`Q2`–`Q4`) rarely destroy high-level understanding in one shot; instead, they trigger **autoregressive error cascading** — a small rounding slip early in a long chat or `<think>` chain gets fed back as ground truth and snowballs across steps. Locarness's verified receipts directly reflect this:
+
+- **Cutting the chain (Stateless + No-Think):** Resetting every step to ground truth (real files + real test output) lifted `Qwen3.8-27B Q2_K_XL` (`9.3 GB`) from **`8/24` (`33.3%`) → `23/24` (`95.8%`)** with **`0` regressions** and **`9.3×` fewer output tokens** ([BENCHMARKS.md](BENCHMARKS.md)), and turned Wave 887 from **`0/1` (`804.4s` in `<think>`) → solved in `57.7s` / `6` steps** ([GBA_RECOMPILE_BENCHMARK.md](GBA_RECOMPILE_BENCHMARK.md)).
+- **Applying external knowledge instead of memorizing it (`read_ref` + symbolic bit-shift inputs):** Giving `27B Q2` read-only reference manuals and symbolic expressions instead of raw hex constants cut ARMv4T/Thumb16 failures **~15× (`59/80` → `4` failed)** — and brought `Qwen4-35B-A3B` down to **1 single assertion** ([GBA_RECOMPILE_BENCHMARK.md](GBA_RECOMPILE_BENCHMARK.md)). This generalizes to any spec-heavy domain (protocols, parsers, hardware, binary formats).
+- **Keeping each edit short (`autosplit.py`):** Incremental 2–4 pass splitting prevented long-output drift and lifted `27B Q2` to **`7/7` (`100%`)** on its untouched greenfield plan (`3,274` LOC C11).
+
 1. **Even a 2-bit model obeys strict rules tightly — when the harness enforces them.**
    - Under `ACCEPT-0` and `PROVE-1`, `Qwen3.8-27B Q2` maintained **`99.88%` valid tool calls** (`6,469/6,477`) and **`0` regressions** across 885 functions, refused to silently weaken tests, and spotted its own bugs the moment assertions printed `actual vs expected`.
 2. **Turning Thinking OFF beats Thinking ON on low-bit local models.**

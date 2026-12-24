@@ -37,7 +37,7 @@ def load_failures(ws: Path) -> list[dict]:
     if not p.is_file():
         return []
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
     except Exception:
         return []
@@ -46,7 +46,7 @@ def load_failures(ws: Path) -> list[dict]:
 def save_failures(ws: Path, records: list[dict]) -> Path:
     p = ws / FAILURES_FILE
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps(records, indent=2) + "\n")
+    p.write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     return p
 
 
@@ -252,7 +252,7 @@ def promote_regression(
     reg_dir.mkdir(parents=True, exist_ok=True)
     test_path = reg_dir / f"test_{fid.lower().replace('-', '_')}.py"
     if test_code.strip():
-        test_path.write_text(test_code.rstrip() + "\n")
+        test_path.write_text(test_code.rstrip() + "\n", encoding="utf-8")
     else:
         body = (
             f'"""Permanent regression promoted from {fid}: {rec["edge_case"]}"""\n'
@@ -260,7 +260,7 @@ def promote_regression(
             f"# Root cause: {root_cause.strip()}\n"
             f"# Anchors: {', '.join(rec.get('anchors', []))}\n"
         )
-        test_path.write_text(body)
+        test_path.write_text(body, encoding="utf-8")
 
     touches = list(dict.fromkeys([f"file:{f}" for f in rec.get("touched_files", [])] + list(rec.get("anchors", [])[:6])))
     dec = log_decision(
@@ -273,7 +273,7 @@ def promote_regression(
     dec_id = dec.get("id") or dec.get("decision_id", "")
     rec["status"] = "promoted"
     rec["promoted_decision"] = dec_id
-    rec["promoted_test"] = str(test_path.relative_to(ws))
+    rec["promoted_test"] = test_path.relative_to(ws).as_posix()
     save_failures(ws, records)
     return {"ok": True, "failure_id": fid, "decision_id": dec_id, "anchor": dec.get("anchor", ""), "regression_test": rec["promoted_test"]}
 

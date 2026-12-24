@@ -71,7 +71,7 @@ def comment_findings(root: Path, shape: Shape):
         if f in skip or Path(f).suffix not in MARKERS:
             continue
         try:
-            source = (root / f).read_text(errors="replace")
+            source = (root / f).read_text(errors="replace", encoding="utf-8")
         except OSError:
             continue
         for first, last, text in comment_blocks(f, source):

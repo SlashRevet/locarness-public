@@ -76,7 +76,7 @@ def load_vocabulary(ws: Path) -> tuple[list[dict], str]:
     path = ws / VOCAB
     if not path.is_file():
         return [], ""
-    terms = json.loads(path.read_text())
+    terms = json.loads(path.read_text(encoding="utf-8"))
     named = named_tags(ws)
     if named is not None:
         terms = [{**t, "domain": t.get("domain") if t.get("domain") in named else None} for t in terms]  # DOMAIN-named: a proposed domain never reaches an answer
@@ -98,7 +98,7 @@ def named_tags(ws: Path) -> set[str] | None:
     if not path.is_file():
         return None
     try:
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError:
         return set()
     if data.get("state") != "named":
@@ -111,7 +111,7 @@ def domains_named(ws: Path) -> bool:
     path = ws / DOMAINS
     if not path.is_file():
         return True
-    m = re.search(r'^state\s*=\s*"([^"]*)"', path.read_text(), re.M)
+    m = re.search(r'^state\s*=\s*"([^"]*)"', path.read_text(encoding="utf-8"), re.M)
     return bool(m) and m.group(1) == "named"
 
 
@@ -120,7 +120,7 @@ def decision_index(ws: Path) -> dict[str, list[tuple[str, str]]]:
     out: dict[str, list[tuple[str, str]]] = {}
     folder = ws / SHIMS
     for f in sorted(folder.glob("d_*.py")) if folder.is_dir() else []:
-        text = f.read_text(errors="replace")
+        text = f.read_text(errors="replace", encoding="utf-8")
         doc = re.search(r'"""(.*?)(?:"""|\n)', text, re.S)
         head = (doc.group(1).strip() if doc else f.stem).splitlines()[0]
         did = m.group(0) if (m := re.search(r"D-\d+", head)) else f.stem.upper().replace("_", "-")

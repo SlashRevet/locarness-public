@@ -103,7 +103,7 @@ def _export_markdown(ws: Path, store: Store) -> None:
         if rec.body:
             d_lines.extend(["", rec.body])
         d_lines.append("")
-    (ws / ".locarness" / "DECISIONS.md").write_text("\n".join(d_lines))
+    (ws / ".locarness" / "DECISIONS.md").write_text("\n".join(d_lines), encoding="utf-8")
 
     a_lines = ["# Locarness Anchors", "", "| Anchor | Topic | Decisions | Note |", "|---|---|---|---|"]
     rows = store.db.execute("SELECT a.anchor, a.tag, a.seq, b.text FROM anchors a JOIN blocks b ON b.seq = a.seq ORDER BY a.seq").fetchall()
@@ -111,7 +111,7 @@ def _export_markdown(ws: Path, store: Store) -> None:
         dids = [x["from_id"] for x in store.db.execute("SELECT from_id FROM links WHERE to_id = ? AND type = 'worked_out_in'", (f"#{r['seq']}",)).fetchall()]
         note = r["text"].replace("\n", " ").replace("|", "\\|")[:140]
         a_lines.append(f"| `[{r['anchor']}]` | `{r['tag']}` | {', '.join(dids) or '—'} | {note} |")
-    (ws / ".locarness" / "ANCHORS.md").write_text("\n".join(a_lines) + "\n")
+    (ws / ".locarness" / "ANCHORS.md").write_text("\n".join(a_lines) + "\n", encoding="utf-8")
 
 
 def log_decision(

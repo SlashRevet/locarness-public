@@ -53,7 +53,7 @@ def _scoped_grep(ws: Path, pattern: str, scope: str, max_hits: int = 15) -> str:
         text = read_text(p)
         if text is None or pattern not in text:
             continue
-        rel = str(p.relative_to(ws))
+        rel = p.relative_to(ws).as_posix()
         for i, line in enumerate(text.splitlines(), 1):
             if pattern in line:
                 hits.append(f"{rel}:{i}: {line.strip()[:140]}")

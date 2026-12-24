@@ -64,7 +64,7 @@ def _snapshot(ws: Path, roots: list[str], protected: list[str]) -> dict[str, dic
         if p.suffix != ".py" or any(p.resolve().is_relative_to((ws / d).resolve()) for d in protected):
             continue
         if (source := read_text(p)) is not None:
-            out[str(p.relative_to(ws))] = public_signatures(source)
+            out[p.relative_to(ws).as_posix()] = public_signatures(source)
     return out
 
 
