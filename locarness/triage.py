@@ -50,6 +50,31 @@ def _read_edit_counts(step_rows: list[dict]) -> tuple[int, int]:
     return reads, edits
 
 
+_LANDED_PREFIXES = ("replaced in ", "wrote ", "appended ")
+_COMPILE_ERR_MARKERS = ("error:", "syntaxerror", "undefined reference", "cannot find symbol")
+
+
+def _edited_and_failed_gate(step_rows: list[dict]) -> bool:
+    """Item #18: True when the run landed at least one valid edit and the latest `run_tests`
+    after an edit compiled cleanly (no compile/link/syntax error) yet failed the runtime/proof gate."""
+    first_edit_idx = -1
+    for i, row in enumerate(step_rows):
+        if row.get("action") in ("replace", "write_file", "append_file"):
+            if str(row.get("result") or "").startswith(_LANDED_PREFIXES):
+                first_edit_idx = i
+                break
+    if first_edit_idx < 0:
+        return False
+    test_rows = [r for r in step_rows[first_edit_idx + 1 :] if r.get("action") == "run_tests"]
+    if not test_rows:
+        return False
+    res = str(test_rows[-1].get("result") or "")
+    low = res.lower()
+    if res.startswith("exit 0") or any(m in low for m in _COMPILE_ERR_MARKERS):
+        return False
+    return "fail" in low or "assert" in low or "segfault" in low or "speicherzugriffsfehler" in low or res.startswith("exit ")
+
+
 def classify_failure(
     ws: Path,
     end_reason: str,
@@ -79,11 +104,19 @@ def classify_failure(
     reads, edits = _read_edit_counts(step_rows)
     if missed and edits == 0:
         return TriageResult("missing_knowledge", "stop_missing_ref", f"read_ref missed {missed} with 0 edits", missed_queries=missed)
-    if end_reason == "blocked" and reads >= 2 and edits == 0:
-        return TriageResult("missing_knowledge", "stop_missing_ref", f"read-loop ({reads} reads, 0 edits) — likely missing spec/context", missed_queries=missed)
+
+    if _edited_and_failed_gate(step_rows):
+        return TriageResult(
+            "edited_and_failed_gate",
+            "escalate",
+            f"landed compiling edit ({edits} edits) but failed proof/integration gate — escalate instead of bisecting",
+        )
 
     if should_autosplit(end_reason, depth=depth, max_depth=max_depth):
-        return TriageResult("too_big", "autosplit", f"{end_reason} ({edits} edits, depth={depth}/{max_depth})")
+        return TriageResult("too_big", "autosplit", f"{end_reason} ({reads} reads, {edits} edits, depth={depth}/{max_depth})")
+
+    if end_reason == "blocked" and reads >= 2 and edits == 0:
+        return TriageResult("missing_knowledge", "stop_missing_ref", f"read-loop ({reads} reads, 0 edits, depth={depth}/{max_depth}) — likely missing spec/context", missed_queries=missed)
 
     return TriageResult("missing_knowledge", "stop_missing_ref", f"stopped ({end_reason}, depth={depth}/{max_depth})", missed_queries=missed)
 

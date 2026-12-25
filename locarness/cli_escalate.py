@@ -9,6 +9,7 @@ from pathlib import Path
 from .escalation import write_escalation_bundle
 from .escalation_apply import apply_escalation_reply, query_advisor_api
 from .repair import get_failure, load_failures
+from .wave_escalation import write_wave_escalation
 
 
 def add_parsers(sub) -> None:
@@ -38,6 +39,14 @@ def add_parsers(sub) -> None:
     au.add_argument("--advisor-key", default="", help="API key (defaults to $OPENAI_API_KEY)")
     au.add_argument("--no-local", action="store_true", help="only apply patches / print brief; do not run local model")
     au.add_argument("--budget", type=int, default=14, help="step budget for the advised local surgical pass")
+
+    wv = esub.add_parser("wave", help="generate a Fact-vs-Inference Cross-Slice Wave Failure Report")
+    wv.add_argument("--accept", default="", help="final-gate command to capture stdout/stderr")
+    wv.add_argument("--diag-cmd", default="", help="optional read-only runtime diagnostic probe command")
+    wv.add_argument("--write-roots", default=".", help="comma-separated writable roots")
+    wv.add_argument("--protected", default=".git,.locarness,tests_proof", help="comma-separated protected paths")
+    wv.add_argument("--out", type=Path, default=None, help="output markdown path (default: .locarness/escalations/wave_escalation.md)")
+    wv.add_argument("--print", action="store_true", dest="print_md", help="print full markdown report to stdout")
 
 
 def _read_reply_input(a: argparse.Namespace) -> str:
@@ -140,4 +149,10 @@ def cmd_escalate(a: argparse.Namespace, ws: Path) -> int:
         runner = None if a.no_local else _make_local_runner(ws, a.budget)
         res = apply_escalation_reply(ws, a.id, reply, run_local_fn=runner)
         return _print_apply_result(res)
+    if a.ecmd == "wave":
+        roots = [r.strip() for r in a.write_roots.split(",") if r.strip()]
+        prot = [r.strip() for r in a.protected.split(",") if r.strip()]
+        res = write_wave_escalation(ws, accept_cmd=a.accept, diag_cmd=a.diag_cmd, write_roots=roots, protected=prot, out_path=a.out)
+        print(res["markdown"] if a.print_md else f"wrote {res['bundle_path']} ({res['bytes']} bytes)")
+        return 0
     return 2

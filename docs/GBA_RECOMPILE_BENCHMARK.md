@@ -175,8 +175,13 @@ To eliminate cross-wave interface drift, we initialized a fresh workspace with a
 - **Anti-shortcut rule verified (COMPLETED):** On Slice `6.2.2`, `27B Q2` inspected `src/cpu_arm.c`, saw that Slice 2's narrow unit test had left ARM32 `LDR/STR`/`LDM/STM`/`BX`/`SWI` and 17 of 19 Thumb16 formats unimplemented, and **refused to paint fake pixels** to pass `verify_real_boot.py`.
 
 - **Wave 2 (`Qwen3.8-27B Q2`, 7 self-planned slices — COMPLETED, `~64 min` total across 3 runs):**
-  - **Passed (`6 / 7` subsystem slices + `7.1` & `7.2.1`):** Slice 1 Memory Bus (`35.9s`, 1st try), Slice 2 ARM32 Load/Store & ALU (`170.2s`, 1st try), Slice 3 ARM32 `LDM/STM`/`MUL`/`MRS/MSR`/`BX` (`155.5s`, 1st try), Slice `4.1–4.3.2` Thumb16 Formats 1–4, 6–9, 16 (`src/cpu_thumb.c`), Slice 5 SWI→IRQ Wiring (unblocked immediately by universal read-repeat nudge `126986b`, `19/19` CPU tests green), Slice 6 PPU Scanline & DMA (`61.7s`, 1st try), and Slice `7.1` + `7.2.1` (`PC=0x08000000`, `gba_run_frame`, VCount IRQ, `ppm_write_rgb888`). Total codebase grew to **`5,269+` LOC C11** across 7 clean modules.
-  - **Remaining finish-line gap (`verify_real_boot.py` — honest `BLOCKED`):** Slice `4.4.1` (Thumb Format 14 `PUSH/POP`, diagnosed on step 23/24) and Slice `7.2.2` (`output.ppm` parsed cleanly as `240×160` P6 RGB888, still `0` non-zero pixels because `DISPCNT` stayed `0` during ROM execution — zero fake pixels injected).
+  - **Passed (`6 / 7` subsystem slices + `7.1` & `7.2.1`):** Slice 1 Memory Bus (`35.9s`, 1st try), Slice 2 ARM32 Load/Store & ALU (`170.2s`, 1st try), Slice 3 ARM32 `LDM/STM`/`MUL`/`MRS/MSR`/`BX` (`155.5s`, 1st try), Slice `4.1–4.3.2` Thumb16 Formats 1–4, 6–9, 16 (`src/cpu_thumb.c`), Slice 5 SWI→IRQ Wiring (unblocked immediately by universal read-repeat nudge `126986b`, `19/19` CPU tests green), Slice 6 PPU Scanline & DMA (`61.7s`, 1st try), and Slice `7.1` + `7.2.1` (`PC=0x08000000`, `gba_run_frame`, VCount IRQ, `ppm_write_rgb888`).
+  - **Wave 2 exit state:** Slice `4.4.1` (Thumb Format 14 `PUSH/POP`) and Slice `7.2.2` (`output.ppm` still `0` non-zero pixels because `DISPCNT` stayed `0` — zero fake pixels injected).
+
+- **Wave 3 & Live Boot-Heal Finish Line (`Qwen3.8-27B Q2` via `lc headless`, `Locarness v0.2.5+` — COMPLETED, `27098fb`):**
+  - **Wave 3 (`7 / 7` code slices passed, `5 / 7` on 1st try):** Completed all 19 Thumb16 formats (`src/cpu_thumb.c`), ARM32 decode/execute (`src/cpu_arm.c`), memory bus (`src/bus.c`), PPU (`src/ppu.c`), BIOS (`src/bios.c`), and boot runner (`src/boot.c`) — **`4,612` LOC pure C11** (`src/*.c`, `src/gba.h`), `-std=c11 -Wall -Wextra`, `0` warnings.
+  - **Live Boot-Heal Trace Loop (`22` runtime hardware/ISA/BIOS bugs fixed 100% by `27B Q2` in `8s–2m47s` each, zero hand-written C):** Using read-only PC/register/SWI traces to surface Observed Facts one bug at a time (the exact manual prototype of Backlog Item #15 `lc escalate wave`), `Qwen3.8-27B Q2` fixed live ARM/Thumb fetch-execute in `gba_run_frame()`, ARM32 `MOV`/imm12 `I`-bit/`PC+8`/`RSB` Carry/`LDM/STM` addressing/`LDRH/STRH` `P/U/W`, Thumb16 Format 1/2/4/5 (`BX PC` `(PC+4)&~3`)/9/12/14/16/17 (`gba_swi` dispatch)/19 (`BL`), bus alignment & immediate `DMA0–3`, Mode 4 8bpp paletted scanline rendering + page flip, VBlank IRQ handler invocation (`[0x03007FFC]`), and the 5-stage GBA BIOS decompression pipeline (`SWI 0x13 HuffUnComp` → `0x11 LZ77UnCompWram` → `0x14 RLUnCompWram` → `0x16/0x18 Diff8/16` with `0x81/0x82` header guards).
+  - **Immutable Proof Gate PASSED (`27098fb`):** `make test_integration && python3 tests_proof/verify_real_boot.py` → **`PASS: genuine non-blank 240x160 GBA frame verified`** (`non_zero_pixels=37091/38400`, `unique_colors=15`). Visual PNG audit confirmed a pixel-perfect, anti-aliased commercial GBA splash screen (*"The Legacy of Goku / ©2002 BIRD STUDIOS/SHUEISHA, TOEI ANIMATION / LICENSED BY NINTENDO"*) rendered live from the untouched retail ROM with **zero synthetic/fake pixels** and **zero hand-written C**.
 
 ### Cross-Platform Portability Check (Windows 11 — Separate from Linux Benchmarks)
 
@@ -203,7 +208,10 @@ To verify that Locarness's portability fixes (`as_posix()` paths, explicit UTF-8
 | **`gba-clean-v024` Wave 1 — 6-slice plan & `3,457` LOC C11** | `Qwen3.8-27B Q2` (`6/6` modules & unit test suites) | **Local model** |
 | **`gba-clean-v024` Wave 1 → 2 — Failure diagnosis & Wave 2 prompt** | Inspection of `src/boot.c` & `src/cpu_arm.c` (future: `lc escalate wave`) | **Cloud-assisted** |
 | **`gba-clean-v024` Wave 2 — 7-slice planning & C11 implementation** | `Qwen3.8-27B Q2` (`12 GB` VRAM, No-Think) | **Local model** |
-| **All compile, link, unit-test, and `verify_real_boot.py` gates** | Locarness Docker/host verifier + git rollback | **Automated verification** |
+| **`gba-clean-v024` Wave 3 — `7/7` code slices (`5/7` 1st try)** | `Qwen3.8-27B Q2` (`12 GB` VRAM, No-Think) | **Local model** |
+| **`gba-clean-v024` Live Boot-Heal — 22 Observed-Facts trace diagnoses** | Read-only PC/register/SWI trace inspection (future: `lc escalate wave`) | **Cloud-assisted** |
+| **`gba-clean-v024` Live Boot-Heal — All 22 C11 fixes (`8s–2m47s` each)** | `Qwen3.8-27B Q2` via `lc headless` (`0` lines of hand-written C) | **Local model** |
+| **All compile, link, unit-test, `verify_real_boot.py` & visual PNG audits** | Locarness verifier + git rollback + visual screenshot check | **Automated + visual audit** |
 
 ### Retrospective Failure Attribution Ratio (Same `27B Q2` Weights)
 

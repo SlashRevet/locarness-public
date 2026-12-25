@@ -28,7 +28,7 @@ _SIBLING_EXTS = {
     ".h": (".c", ".cc", ".cpp"),
     ".hpp": (".cpp", ".cc"),
 }
-_DEFAULT_PROTECTED = (".git", ".locarness")
+_DEFAULT_PROTECTED = (".git", ".locarness", "tests_proof")
 
 
 def _norm(p: str) -> str:
@@ -68,10 +68,12 @@ def _sibling_paths(ws: Path, rel: str) -> list[str]:
 def normalize_write_roots(
     ws: Path, write_roots: list[str], accept_cmd: str = "", protected: Iterable[str] = (),
 ) -> list[str]:
-    """Return deduplicated `write_roots` with sibling C/C++ headers and test files from `accept_cmd`."""
+    """Return deduplicated `write_roots` with protected paths scrubbed, sibling C/C++ headers, and non-protected test files."""
     out: list[str] = []
     for raw in write_roots:
         r = _norm(raw) or "."
+        if r != "." and _is_protected(r, protected):
+            continue
         if r not in out:
             out.append(r)
         for sib in _sibling_paths(ws, r):
@@ -82,6 +84,35 @@ def normalize_write_roots(
         if clean not in out and not _is_protected(clean, protected):
             out.append(clean)
     return out
+
+
+def estimate_preflight_split(
+    ws: Path,
+    prompt_text: str,
+    write_roots: list[str],
+    context_tokens: int,
+    required_symbols: Iterable[str] = (),
+) -> tuple[bool, str]:
+    """Pre-flight check (Item #12): flag slices likely to exhaust context/budget before Attempt 1."""
+    syms = [s for s in required_symbols if str(s).strip()]
+    if len(syms) >= 4:
+        return True, f"{len(syms)} required symbols (>= 4)"
+    est_tokens = len(prompt_text) // 4
+    total_lines = 0
+    for raw in write_roots:
+        p = ws / _norm(raw)
+        if p.is_file():
+            try:
+                text = p.read_text(encoding="utf-8", errors="ignore")
+                total_lines += len(text.splitlines())
+                est_tokens += len(text) // 4
+            except OSError:
+                pass
+    if context_tokens > 0 and est_tokens > int(context_tokens * 0.65):
+        return True, f"estimated prompt+files {est_tokens} tokens > 65% of {context_tokens}"
+    if total_lines > 400 and len(prompt_text) > 1200:
+        return True, f"writable targets {total_lines} lines (> 400) with large multi-part prompt"
+    return False, ""
 
 
 def detect_scope_block(

@@ -29,7 +29,7 @@ EDITS = {"write_file", "append_file", "replace"}
 @dataclass
 class RunConfig:
     write_roots: list[str] = field(default_factory=lambda: ["."])  # where the model may write
-    protected: list[str] = field(default_factory=lambda: ["tests", ".git", ".locarness"])  # never writable
+    protected: list[str] = field(default_factory=lambda: ["tests", "tests_proof", ".git", ".locarness"])  # never writable
     show_roots: list[str] | None = None  # files shown in the prompt (default: write_roots)
     spec: str = ""  # project conventions, shown on every step
     context_tokens: int = 16384  # D-034 fast-16k

@@ -23,6 +23,7 @@ from .run_types import RunConfig
 from .scope_heal import apply_scope_heal, normalize_write_roots
 from .store import Store
 from .triage import classify_failure
+from .workspace import restore_workspace, snapshot_workspace
 
 
 def add_parsers(sub) -> None:
@@ -37,8 +38,10 @@ def add_parsers(sub) -> None:
     p.add_argument("--accept", default="true", help="acceptance shell command (default: true)")
     p.add_argument("--budget", type=int, default=24, help="max step budget")
     p.add_argument("--write-roots", default=".", help="comma-separated writable roots (default: .)")
+    p.add_argument("--protected", default="", help="comma-separated extra read-only protected paths")
     p.add_argument("--ref-roots", default="", help="optional comma-separated read-only reference manual roots")
     p.add_argument("--local-exec", action="store_true", help="run commands directly in the container (no nested Docker)")
+    p.add_argument("--keep-dirty", action="store_true", help="keep modified/untracked files on non-accepted exit (default: rollback)")
     p.add_argument("--enable-find-symbol", action="store_true", help="enable AST-first find_symbol tool")
     p.add_argument("--no-auto-split", action="store_true", help="disable automatic incremental splitting on blocked runs")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
@@ -62,14 +65,21 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
     )
     if tri.action == "heal_scope":
         new_rc, added = apply_scope_heal(ws, rc, sdef, rows)
-        if added:
-            sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=["minimap"])
-            store.set_status(sid, "approved", note="scope-healed retry")
-            out = run_item(store, model, sid, ws, new_rc, project=ws)
-            if out.end_reason == "accepted":
-                return out
-            rc = new_rc
-    elif tri.action != "autosplit":
+        if not added:
+            return out
+        sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=["minimap"])
+        store.set_status(sid, "approved", note="scope-healed retry")
+        out = run_item(store, model, sid, ws, new_rc, project=ws)
+        if out.end_reason == "accepted":
+            return out
+        rc = new_rc
+        rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
+        tri = classify_failure(
+            ws, out.end_reason, rows,
+            write_roots=list(rc.write_roots), accept_cmd=str(sdef.get("accept_cmd") or ""),
+            protected=list(rc.protected) + ref_roots, depth=depth, max_depth=max_depth,
+        )
+    if tri.action != "autosplit":
         return out
     subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
     if not subs:
@@ -87,18 +97,32 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
     return last
 
 
+def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str], list[str], RunConfig]:
+    roots = [r.strip() for r in args.write_roots.split(",") if r.strip()] or ["."]
+    ref_roots = [r.strip() for r in args.ref_roots.split(",") if r.strip()] if args.ref_roots else []
+    extra_prot = [r.strip() for r in getattr(args, "protected", "").split(",") if r.strip()]
+    protected = list(dict.fromkeys([".git", ".locarness", "tests_proof"] + extra_prot + ref_roots))
+    roots = normalize_write_roots(ws, roots, args.accept, protected) or ["."]
+    rc = RunConfig(
+        write_roots=roots, protected=protected, show_roots=roots, list_roots=["."],
+        context_tokens=args.context, max_output_tokens=args.max_output,
+        accept_must_fail=(args.accept.strip() != "true"), git=False,
+        sandbox_local_exec=args.local_exec, enable_find_symbol=args.enable_find_symbol, ref_roots=ref_roots,
+    )
+    return roots, ref_roots, rc
+
+
 def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
     """Execute one task headlessly without approval prompts; returns 0 on accepted else 1."""
     ws = Path(args.workspace).resolve()
     init_workspace(ws)
+    snap = None if getattr(args, "keep_dirty", False) else snapshot_workspace(ws)
     store = Store(ws / ".locarness" / "project.db")
     try:
         if not any(d["tag"] == "headless" for d in store.domains()):
             store.add_domain("headless", "Headless run", kind="code")
         prompt_text = _load_prompt(args.prompt)
-        roots = [r.strip() for r in args.write_roots.split(",") if r.strip()] or ["."]
-        ref_roots = [r.strip() for r in args.ref_roots.split(",") if r.strip()] if args.ref_roots else []
-        roots = normalize_write_roots(ws, roots, args.accept, [".git", ".locarness"] + ref_roots)
+        roots, ref_roots, rc = _build_headless_config(args, ws)
         iid = store.add_item(
             "Headless task", prompt_text, primary="headless",
             accept=args.accept, budget=args.budget, author="user", hooks=["minimap"],
@@ -107,25 +131,15 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
         model = model_override or OpenAICompatModel(
             args.model, args.base_url, api_key=args.api_key or "not-needed", thinking=args.thinking,
         )
-        rc = RunConfig(
-            write_roots=roots,
-            protected=[".git", ".locarness"] + ref_roots,
-            show_roots=roots,
-            list_roots=["."],
-            context_tokens=args.context,
-            max_output_tokens=args.max_output,
-            accept_must_fail=(args.accept.strip() != "true"),
-            git=False,
-            sandbox_local_exec=args.local_exec,
-            enable_find_symbol=args.enable_find_symbol,
-            ref_roots=ref_roots,
-        )
         out = run_item(store, model, iid, ws, rc, project=ws)
-        if not getattr(args, "no_auto_split", False):
+        if out.end_reason != "accepted" and not getattr(args, "no_auto_split", False):
             sdef = {"title": "Headless task", "goal": prompt_text, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
             out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=getattr(args, "auto_split_depth", DEFAULT_AUTOSPLIT_DEPTH), ref_roots=ref_roots, budget=args.budget)
+        reverted: list[str] = []
+        if out.end_reason != "accepted" and snap is not None:
+            reverted = restore_workspace(ws, snap)
         summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
-        payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary}
+        payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary, "reverted": reverted}
         print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
         return 0 if out.end_reason == "accepted" else 1
     finally:

@@ -41,9 +41,15 @@ def test_triage_routes_missing_knowledge_on_read_ref_miss_or_zero_edit_read_loop
         {"action": "read_part", "result": "lines 1-20 of src/boot.c:", "call": json.dumps({"path": "src/boot.c"})},
         {"action": "read_part", "result": "lines 1-20 of src/boot.c:", "call": json.dumps({"path": "src/boot.c"})},
     ]
-    r2 = classify_failure(tmp_path, "blocked", steps_loop, write_roots=["src/boot.c"])
-    assert r2.kind == "missing_knowledge"
-    assert r2.action == "stop_missing_ref"
+    # At depth < max_depth, try autosplit before declaring missing_knowledge (no missed read_ref)
+    r2_split = classify_failure(tmp_path, "blocked", steps_loop, write_roots=["src/boot.c"], depth=0, max_depth=2)
+    assert r2_split.kind == "too_big"
+    assert r2_split.action == "autosplit"
+
+    # Once autosplit depth is exhausted, a zero-edit read-loop is classified as missing_knowledge
+    r2_cap = classify_failure(tmp_path, "blocked", steps_loop, write_roots=["src/boot.c"], depth=2, max_depth=2)
+    assert r2_cap.kind == "missing_knowledge"
+    assert r2_cap.action == "stop_missing_ref"
 
 
 def test_triage_routes_too_big_to_autosplit_when_actively_editing(tmp_path: Path):

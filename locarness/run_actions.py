@@ -28,7 +28,7 @@ GREEN_SUMMARY = "GREEN-1: an identical, fully green test run repeated; taken as 
 LOOP_LINE = "LOOP: the files are now exactly as they were after step {n}. Run the tests and read the actual error before editing again."
 STALL_LINE = "D-095: LOOP-5 would end the run on files never found red; the harness tried done first"
 STALL_SUMMARY = "D-095: a stall on files not known red; the acceptance passed, taken as done by the harness"
-REPEAT_READ_NOTE = "\nNOTE: You just ran this exact read — do not repeat it; edit your writable files or inspect a different location."
+REPEAT_READ_PREFIX = "Already read this exact"
 
 
 def outside_roots_refusal(write_roots: list[str], rel: str) -> str:
@@ -159,8 +159,13 @@ class RunActions:
         return f"unknown action {name}", None
 
     def _dedup_read(self, name: str, args: dict, out: str) -> str:
-        prev = self.steps[-2] if len(self.steps) >= 2 else None
-        return (out + REPEAT_READ_NOTE) if (prev is not None and prev.action == name and prev.args == args) else out
+        for prev in reversed(self.steps[:-1]):
+            if prev.action in EDITS and prev.result.startswith(("replaced in ", "wrote ", "appended ")):
+                break
+            if prev.action == name and prev.args == args:
+                target = args.get("path", "") + (f" ({args['part']})" if "part" in args else "")
+                return f"{REPEAT_READ_PREFIX} location `{target}` earlier in this run (file unchanged) — do not re-read; edit your writable files or inspect a different line range."
+        return out
 
     def _edit(self, name: str, args: dict, step_id: str) -> tuple[str, str | None]:
         """One edit: the path and hook checks, NOOP-1, then D-098: the new text is built first; an edit that would leave
@@ -367,8 +372,7 @@ def _ids(output: str) -> list[str]:
 def _key(s: StepView) -> tuple[str, str, str]:
     """LOOP-5's identity of a step. A step NOOP-1 answered is its call alone: the answer quotes the note and names steps
     (D-099), and an identical resend must stay a repeat whatever it says (R-118)."""
-    res = PREFIX if is_noop(s.result) else s.result.removesuffix(REPEAT_READ_NOTE)
-    return s.action, json.dumps(s.args, sort_keys=True), res
+    return s.action, json.dumps(s.args, sort_keys=True), PREFIX if is_noop(s.result) else s.result
 
 
 def repeat_of(steps: list[StepView], i: int) -> int | None:
@@ -376,6 +380,8 @@ def repeat_of(steps: list[StepView], i: int) -> int | None:
     A step without a valid action (cutoff, invalid JSON) is never a repeat: STEP-1/STEP-2 own those."""
     if not steps[i].action:
         return None
+    if steps[i].result.startswith(REPEAT_READ_PREFIX):
+        return next((e.n for e in steps[:i] if e.action == steps[i].action and e.args == steps[i].args), None)
     key = _key(steps[i])
     return next((e.n for e in steps[:i] if e.action and _key(e) == key), None)
 
