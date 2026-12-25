@@ -297,3 +297,13 @@ prove,minimap --no-profiles --restarts 0` (one E15 first attempt); `uv run pytho
 slices; `--item E15-gen` the code-written ones, which `uv run python -m spikes.slicer_compare --item E15` writes);
 `uv run python -m spikes.e15_contract_study pl-<name>` (the widening, the first red check, the turn back, read from the
 stored runs). Every run's prompts, replies and results are in its store.
+
+---
+
+## 12. 2026-12-25 Addendum: Small-Model Harness Lift & Proof-Hook vs. Quantization Ablation
+
+Three additional empirical findings from the 2026-12-25 sweeps (`docs/BENCHMARKS.md` Section 2.1 and `docs/GBA_RECOMPILE_BENCHMARK.md`):
+
+1. **Deterministic post-edit AST checks lift small models `4×` without changing weights:** Adding pure-AST `undefined_names()` hints in `editcheck.py`, bounding `_dedup_read` to the last 2 steps, and setting `edits_before_test=2` lifted `Qwen3.5-9B Q8_0` (`32K`, No-Think) from **`1/8` (`26m 14s`) → `4/8` (`15m 43s`)** with **`0` invalid steps, `0` blocked runs, and `0` regressions**. Widening context from `32K → 64K` on `9B BF16` gave zero pass-rate gain (`3/8` vs `3/7`).
+2. **Proof hooks (`prove,minimap`) outweigh quantization bits:** In an unplanned ablation where `bench.run` ran with `hooks=[]`, `Qwen3.8-27B UD-Q4_K_XL` passed `5/5` visible suites (`accepted`) but hit only `1/5` full hidden passes (**`37/44 = 84.1%`** hidden assertions), while `BF16` hit `3/4` (**`33/34 = 97.1%`**). By contrast, `Qwen3.8-27B Q2_K_XL` *with* `hooks=['prove', 'minimap']` achieved **`23/24` (`95.8%`, `216/219 = 98.6%` hidden assertions)** — demonstrating that forcing edge-case proof tests before acceptance beats moving from 2-bit to 4-bit weights.
+3. **Full-power defaults (opt-out):** Both `bench.run` (`prove,minimap`) and `lc headless` (`find_symbol`, `minimap`, `auto_split`, `docs/refs` auto-discovery, pre-flight split, rollback-on-failure, and auto-emitted `wave_escalation.md`) are now **ON by default** so benchmark and user runs never accidentally run stripped-down.

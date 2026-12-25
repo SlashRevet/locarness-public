@@ -67,6 +67,24 @@ Every item is scored post-run inside Docker against private hidden tests (`tests
 
 ---
 
+## 2.1 Small-Model Parameter Floor & Proof-Hook Ablation (2026-12-25)
+
+Follow-up single-round (`8`-task probe set: `E06, E08, E09, E11, E13, E15, E16, E19`) experiments testing smaller models (`9B` / `12B`) and an unplanned **`hooks` ablation** (`hooks=[]` vs `hooks=['prove','minimap']`) on `Qwen3.8-27B`:
+
+| Model & Quant | Hardware & Mode | Hooks | Full Hidden Pass | Hidden Assertions | Regressions | Notes |
+|---|---|---|---:|---:|---:|---|
+| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | Baseline (`_dedup_read` fix only) | `[]` | 1 / 8 (12.5%) | — | **0** | `26m 14s`, `0` invalid steps |
+| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | **`+ undefined_names()` + `edits_before_test=2`** | `[]` | **4 / 8 (50.0%)** | — | **0** | **`4×` lift (`15m 43s`), `0` invalid, `0` blocked** |
+| **Qwen3.5-9B `BF16`** *(A100, 63/64 matrix, pre-fix)* | Locarness No-Think (`32K` / `64K`) | `[]` | 3 / 8 (`32K`), 3 / 7 (`64K`) | — | **0** | `64K` gave zero gain over `32K`; `Think-ON` dropped to `1/8` |
+| **Gemma-4-12B-QAT** *(RTX 5080, 32K)* | Default `think_second` / pure No-Think | `[]` | 3 / 8 / 2 / 8 | — | **0** | 5 default failures hit 8K thinking cutoff on escalation |
+| **Qwen3.8-27B `UD-Q4_K_XL`** *(A100, 32K, No-Think)* | Partial run (`E06..E13`, stopped early) | **`[]` (OFF)** | 1 / 5 (20.0%) | 37 / 44 (84.1%) | **0** | All 5 passed visible tests (`accepted`) but missed 1–2 hidden edge cases |
+| **Qwen3.8-27B `BF16`** *(A100, 32K, No-Think)* | Partial run (`E06..E11`, stopped early) | **`[]` (OFF)** | 3 / 4 (75.0%) | 33 / 34 (97.1%) | **0** | `E09` scored `10/11` hidden; all 4 `accepted` |
+| **Qwen3.8-27B `Q2_K_XL`** *(prior 3×8 reference)* | Full Locarness (`16K`, No-Think) | **`['prove', 'minimap']`** | **23 / 24 (95.8%)** | **216 / 219 (98.6%)** | **0** | **2-bit + `prove/minimap` beat `Q4` without hooks (`84.1%`) and matched `BF16` without hooks (`97.1%`)** |
+
+*Transparency note:* The `Think-ON` A100 cells for `Qwen3.8-27B BF16` (`0/7`) and `UD-Q4_K_XL` (`0/8`) hit `900s` HTTP socket timeouts (`steps=1`) due to two `llama-server` processes sharing one A100 at `4–6 tok/s` and are excluded from reasoning comparisons. Following this finding, `bench.run` (`--hooks prove,minimap`) and `lc headless` (`find_symbol`, `minimap`, `auto_split`, `docs/refs`, rollback, `wave_escalation`) were switched to **full-power default-on (opt-out)**.
+
+---
+
 ## 3. Reproduction Commands
 
 ```bash

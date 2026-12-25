@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from locarness.editcheck import UNDEFINED_NAME, undefined_names
 from locarness.scope_heal import detect_scope_block, estimate_preflight_split, normalize_write_roots
 from locarness.triage import classify_failure
 from locarness.wave_escalation import render_wave_escalation_md, write_wave_escalation
@@ -115,3 +116,39 @@ def test_wave_escalation_report_fact_vs_inference(tmp_path: Path):
 
     res = write_wave_escalation(tmp_path, write_roots=["src/demo.py"])
     assert res["ok"] and Path(res["bundle_path"]).is_file()
+
+
+def test_undefined_names_catches_missing_import_without_annotation_fp():
+    before = "from __future__ import annotations\ndef f(x: SomeType) -> int:\n    return 1\n"
+    after = "from __future__ import annotations\ndef f(x: SomeType) -> int:\n    return Ref(x) + cells_in(x)\n"
+    hints = undefined_names(before, after, "sheet/evaluate.py")
+    assert [h.code for h in hints] == [UNDEFINED_NAME, UNDEFINED_NAME]
+    assert "Ref" in hints[0].text and "cells_in" in hints[1].text
+    assert all("SomeType" not in h.text for h in hints)
+
+
+def test_to_plan_autosplits_once_at_depth0_and_stops_at_depth1(tmp_path: Path):
+    steps = [{"action": "read_file", "result": "def f(): pass"}, {"action": "to_plan", "result": "handed back to planning"}]
+    t0 = classify_failure(tmp_path, "to_plan", steps, write_roots=["sheet"], depth=0, max_depth=2)
+    assert t0.action == "autosplit"
+    t1 = classify_failure(tmp_path, "to_plan", steps, write_roots=["sheet"], depth=1, max_depth=2)
+    assert t1.action == "stop_missing_ref"
+
+
+def test_headless_autodiscovers_docs_refs_and_honors_opt_out(tmp_path: Path):
+    import argparse
+    from locarness.cli_headless import _build_headless_config
+
+    (tmp_path / "docs" / "refs").mkdir(parents=True)
+    (tmp_path / "docs" / "refs" / "spec.md").write_text("# Spec\n", encoding="utf-8")
+    ns = argparse.Namespace(
+        write_roots=".", ref_roots="", no_ref_roots=False, protected="",
+        accept="true", context=32768, max_output=4096, local_exec=True, no_find_symbol=False,
+    )
+    _, ref_roots, rc = _build_headless_config(ns, tmp_path)
+    assert ref_roots == ["docs/refs"] and rc.ref_roots == ["docs/refs"] and rc.enable_find_symbol is True
+    assert "docs/refs" in rc.protected
+    ns.no_ref_roots = True
+    ns.no_find_symbol = True
+    _, ref_roots2, rc2 = _build_headless_config(ns, tmp_path)
+    assert ref_roots2 == [] and rc2.enable_find_symbol is False

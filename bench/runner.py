@@ -29,7 +29,7 @@ from locarness.store import Store
 @dataclass
 class BenchOptions:
     budget: int = 20  # steps per item, as in the spike runs
-    hooks: list[str] = field(default_factory=list)  # opt-in hooks for every item, e.g. ["test_first"]
+    hooks: list[str] = field(default_factory=lambda: ["prove", "minimap"])  # full-power default hooks (pass --hooks "" to opt out)
     role: str = ""  # ROLE-1: a key of bench/roles.toml; "" = the loop's default opening
     context_tokens: int = 16384  # the loop's defaults (D-034 fast-16k); a probe may widen them
     max_output_tokens: int = 4096

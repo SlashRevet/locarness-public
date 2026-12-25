@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .editcheck import apply_edit, missing_methods, refusal
+from .editcheck import apply_edit, edit_hints, refusal
 from .editplace import closest_place, named_places
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
 from .find_symbol import find_symbol
@@ -159,7 +159,9 @@ class RunActions:
         return f"unknown action {name}", None
 
     def _dedup_read(self, name: str, args: dict, out: str) -> str:
-        for prev in reversed(self.steps[:-1]):
+        # Only dedup reads from the last 2 steps (still in recent context; catches A->A and A->B->A->B
+        # ping-pong loops without blocking legitimate re-reads of older files evicted from the stateless prompt).
+        for prev in reversed(self.steps[-3:-1]):
             if prev.action in EDITS and prev.result.startswith(("replaced in ", "wrote ", "appended ")):
                 break
             if prev.action == name and prev.args == args:
@@ -198,7 +200,7 @@ class RunActions:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(after, encoding="utf-8")
         self.view.on_write(rel, before)  # D-096: the view knows the run's own edits and their text before
-        found = missing_methods(before, after, rel)
+        found = edit_hints(before, after, rel)
         for f in found:
             self._count(step_id, f)
         return result + "".join("\n" + f.text for f in found) + self._after_edit(step_id), self._loop4()

@@ -33,7 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--tier", choices=list(TIERS), default="p0")
     ap.add_argument("--items", default="", help="overrides --set and --tier")
     ap.add_argument("--set", default="", choices=["", "regression", "probe"], help="the item set from items.toml; overrides --tier")
-    ap.add_argument("--hooks", default="", help="opt-in hooks for every item, comma-separated, e.g. test_first")
+    ap.add_argument("--hooks", default=",".join(defaults.hooks), help="hooks for every item, comma-separated (default: prove,minimap; pass '' to opt out)")
     ap.add_argument("--budget", type=int, default=defaults.budget)
     ap.add_argument("--budget-per-goal", type=int, default=defaults.budget_per_goal, help="BUDGET-1 (D-079): extra steps per proof goal with --hooks prove; 0 = off")
     ap.add_argument("--regression-proofs", action=argparse.BooleanOptionalAction, default=defaults.regression_proofs,

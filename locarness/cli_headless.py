@@ -20,9 +20,10 @@ from .llm import OpenAICompatModel
 from .refbook import ref_toc
 from .run import run_item
 from .run_types import RunConfig
-from .scope_heal import apply_scope_heal, normalize_write_roots
+from .scope_heal import apply_scope_heal, estimate_preflight_split, normalize_write_roots
 from .store import Store
 from .triage import classify_failure
+from .wave_escalation import write_wave_escalation
 from .workspace import restore_workspace, snapshot_workspace
 
 
@@ -39,11 +40,15 @@ def add_parsers(sub) -> None:
     p.add_argument("--budget", type=int, default=24, help="max step budget")
     p.add_argument("--write-roots", default=".", help="comma-separated writable roots (default: .)")
     p.add_argument("--protected", default="", help="comma-separated extra read-only protected paths")
-    p.add_argument("--ref-roots", default="", help="optional comma-separated read-only reference manual roots")
+    p.add_argument("--ref-roots", default="", help="optional comma-separated read-only reference manual roots (auto-discovers docs/refs if present)")
+    p.add_argument("--no-ref-roots", action="store_true", help="disable automatic docs/refs discovery")
     p.add_argument("--local-exec", action="store_true", help="run commands directly in the container (no nested Docker)")
     p.add_argument("--keep-dirty", action="store_true", help="keep modified/untracked files on non-accepted exit (default: rollback)")
-    p.add_argument("--enable-find-symbol", action="store_true", help="enable AST-first find_symbol tool")
+    p.add_argument("--no-find-symbol", action="store_true", help="disable AST-first find_symbol tool (default: enabled)")
+    p.add_argument("--enable-find-symbol", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--no-minimap", action="store_true", help="disable minimap AST hook (default: enabled)")
     p.add_argument("--no-auto-split", action="store_true", help="disable automatic incremental splitting on blocked runs")
+    p.add_argument("--no-escalate", action="store_true", help="disable automatic wave_escalation.md report on non-accepted exit")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
     p.add_argument("--json", action="store_true", dest="as_json", help="print machine-readable JSON result")
@@ -55,7 +60,22 @@ def _load_prompt(raw: str) -> str:
     return raw
 
 
-def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int):
+def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str]):
+    """Execute a proposed list of incremental sub-slices, recursing via `_recover_autosplit` on failure."""
+    last = None
+    for idx, sub in enumerate(subs, 1):
+        sub_accept = build_sub_accept_cmd(ws, sub["accept_cmd"], sub["write_roots"], sub["required_symbols"])
+        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary="headless", accept=sub_accept, budget=budget, author="user", hooks=hooks)
+        store.set_status(sid, "approved", note="autosplit sub-slice")
+        last = run_item(store, model, sid, ws, rc, project=ws)
+        if last.end_reason != "accepted":
+            last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks)
+        if last.end_reason != "accepted":
+            return last
+    return last
+
+
+def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str]):
     """Route blocked headless tasks via Triage Trinity: heal scope -> stop on missing ref -> autosplit."""
     rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
     tri = classify_failure(
@@ -67,7 +87,7 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
         new_rc, added = apply_scope_heal(ws, rc, sdef, rows)
         if not added:
             return out
-        sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=["minimap"])
+        sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=hooks)
         store.set_status(sid, "approved", note="scope-healed retry")
         out = run_item(store, model, sid, ws, new_rc, project=ws)
         if out.end_reason == "accepted":
@@ -82,24 +102,14 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
     if tri.action != "autosplit":
         return out
     subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
-    if not subs:
-        return out
-    last = out
-    for idx, sub in enumerate(subs, 1):
-        sub_accept = build_sub_accept_cmd(ws, sub["accept_cmd"], sub["write_roots"], sub["required_symbols"])
-        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary="headless", accept=sub_accept, budget=budget, author="user", hooks=["minimap"])
-        store.set_status(sid, "approved", note="autosplit sub-slice")
-        last = run_item(store, model, sid, ws, rc, project=ws)
-        if last.end_reason != "accepted":
-            last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget)
-        if last.end_reason != "accepted":
-            return last
-    return last
+    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks) if subs else out
 
 
 def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str], list[str], RunConfig]:
     roots = [r.strip() for r in args.write_roots.split(",") if r.strip()] or ["."]
     ref_roots = [r.strip() for r in args.ref_roots.split(",") if r.strip()] if args.ref_roots else []
+    if not ref_roots and not getattr(args, "no_ref_roots", False) and (ws / "docs" / "refs").is_dir():
+        ref_roots = ["docs/refs"]
     extra_prot = [r.strip() for r in getattr(args, "protected", "").split(",") if r.strip()]
     protected = list(dict.fromkeys([".git", ".locarness", "tests_proof"] + extra_prot + ref_roots))
     roots = normalize_write_roots(ws, roots, args.accept, protected) or ["."]
@@ -107,9 +117,25 @@ def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str
         write_roots=roots, protected=protected, show_roots=roots, list_roots=["."],
         context_tokens=args.context, max_output_tokens=args.max_output,
         accept_must_fail=(args.accept.strip() != "true"), git=False,
-        sandbox_local_exec=args.local_exec, enable_find_symbol=args.enable_find_symbol, ref_roots=ref_roots,
+        sandbox_local_exec=args.local_exec, enable_find_symbol=not getattr(args, "no_find_symbol", False), ref_roots=ref_roots,
     )
     return roots, ref_roots, rc
+
+
+def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str]):
+    """Run pre-flight split when oversized, otherwise execute Attempt 1 + triage/autosplit recovery."""
+    sdef = {"title": "Headless task", "goal": prompt_text, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
+    max_depth = getattr(args, "auto_split_depth", DEFAULT_AUTOSPLIT_DEPTH)
+    if not getattr(args, "no_auto_split", False) and estimate_preflight_split(ws, prompt_text, roots, args.context)[0]:
+        subs = propose_sub_slices(model, sdef, "pre-flight size/complexity split before Attempt 1", max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
+        if subs:
+            return _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks)
+    iid = store.add_item("Headless task", prompt_text, primary="headless", accept=args.accept, budget=args.budget, author="user", hooks=hooks)
+    store.set_status(iid, "approved", note="headless auto-approved")
+    out = run_item(store, model, iid, ws, rc, project=ws)
+    if out.end_reason != "accepted" and not getattr(args, "no_auto_split", False):
+        out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks)
+    return out
 
 
 def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
@@ -123,23 +149,19 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
             store.add_domain("headless", "Headless run", kind="code")
         prompt_text = _load_prompt(args.prompt)
         roots, ref_roots, rc = _build_headless_config(args, ws)
-        iid = store.add_item(
-            "Headless task", prompt_text, primary="headless",
-            accept=args.accept, budget=args.budget, author="user", hooks=["minimap"],
-        )
-        store.set_status(iid, "approved", note="headless auto-approved")
-        model = model_override or OpenAICompatModel(
-            args.model, args.base_url, api_key=args.api_key or "not-needed", thinking=args.thinking,
-        )
-        out = run_item(store, model, iid, ws, rc, project=ws)
-        if out.end_reason != "accepted" and not getattr(args, "no_auto_split", False):
-            sdef = {"title": "Headless task", "goal": prompt_text, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
-            out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=getattr(args, "auto_split_depth", DEFAULT_AUTOSPLIT_DEPTH), ref_roots=ref_roots, budget=args.budget)
-        reverted: list[str] = []
-        if out.end_reason != "accepted" and snap is not None:
-            reverted = restore_workspace(ws, snap)
+        hooks = [] if getattr(args, "no_minimap", False) else ["minimap"]
+        model = model_override or OpenAICompatModel(args.model, args.base_url, api_key=args.api_key or "not-needed", thinking=args.thinking)
+        out = _execute_headless(store, model, ws, rc, args, prompt_text, roots, ref_roots, hooks)
+        esc_path = ""
+        if out.end_reason != "accepted" and not getattr(args, "no_escalate", False):
+            esc = write_wave_escalation(
+                ws, accept_cmd=args.accept, write_roots=roots, protected=rc.protected,
+                model_info={"model": args.model, "context": args.context, "thinking": args.thinking},
+            )
+            esc_path = esc["bundle_path"]
+        reverted = restore_workspace(ws, snap) if (out.end_reason != "accepted" and snap is not None) else []
         summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
-        payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary, "reverted": reverted}
+        payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary, "reverted": reverted, "escalation_report": esc_path}
         print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
         return 0 if out.end_reason == "accepted" else 1
     finally:

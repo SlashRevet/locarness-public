@@ -115,6 +115,9 @@ def classify_failure(
     if should_autosplit(end_reason, depth=depth, max_depth=max_depth):
         return TriageResult("too_big", "autosplit", f"{end_reason} ({reads} reads, {edits} edits, depth={depth}/{max_depth})")
 
+    if end_reason == "to_plan" and depth == 0 and max_depth > 0:
+        return TriageResult("too_big", "autosplit", f"to_plan at depth=0 ({reads} reads, {edits} edits) — try 1 incremental split before surrendering")
+
     if end_reason == "blocked" and reads >= 2 and edits == 0:
         return TriageResult("missing_knowledge", "stop_missing_ref", f"read-loop ({reads} reads, 0 edits, depth={depth}/{max_depth}) — likely missing spec/context", missed_queries=missed)
 

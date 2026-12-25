@@ -10,6 +10,7 @@ finding is a hint (R-095, R-096): a class that can get members from outside its 
 from __future__ import annotations
 
 import ast
+import builtins
 import posixpath
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from .run_types import EDITS
 
 SYNTAX = "EDIT-SYNTAX"
 MISSING_METHOD = "EDIT-MISSING-METHOD"
+UNDEFINED_NAME = "EDIT-UNDEFINED-NAME"
 LANDED = ("replaced in ", "wrote ", "appended ")  # the result lines of an edit that was applied
 
 
@@ -242,5 +244,61 @@ def _where(tree: ast.Module, name: str) -> str:
     return "no definition found in this file"
 
 
-__all__ = ["LANDED", "MISSING_METHOD", "SYNTAX", "FileStates", "Finding", "Replay", "apply_edit", "missing_methods", "refusal",
-           "replay_edits", "syntax_error"]
+def _defined_names(tree: ast.Module) -> set[str]:
+    names = set(dir(builtins)) | {"__name__", "__file__", "__all__", "__doc__", "__package__", "__annotations__"}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(n.name)
+        elif isinstance(n, ast.arg):
+            names.add(n.arg)
+        elif isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            names.add(n.id)
+        elif isinstance(n, ast.alias):
+            names.add(n.asname or n.name.split(".")[0])
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            names.add(n.name)
+        elif isinstance(n, (ast.Global, ast.Nonlocal)):
+            names.update(n.names)
+    return names
+
+
+def _undef_in(source: str) -> list[tuple[str, int]]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    defined = _defined_names(tree)
+    ann_ids: set[int] = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.arg) and n.annotation is not None:
+            ann_ids.update(id(x) for x in ast.walk(n.annotation))
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.returns is not None:
+            ann_ids.update(id(x) for x in ast.walk(n.returns))
+        elif isinstance(n, ast.AnnAssign) and n.annotation is not None:
+            ann_ids.update(id(x) for x in ast.walk(n.annotation))
+    seen: set[str] = set()
+    out: list[tuple[str, int]] = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in ann_ids:
+            if n.id not in defined and n.id not in seen:
+                seen.add(n.id)
+                out.append((n.id, n.lineno))
+    return out
+
+
+def undefined_names(before: str | None, after: str, path: str) -> list[Finding]:
+    """Non-blocking hint for newly introduced undefined names (missing imports / typos) in Python files."""
+    if not path.endswith(".py"):
+        return []
+    old_undef = {name for name, _ in _undef_in(before)} if before else set()
+    fresh = [(name, ln) for name, ln in _undef_in(after) if name not in old_undef][:3]
+    return [Finding(UNDEFINED_NAME, f"{path}:{ln} uses `{name}` which is not defined or imported in this file") for name, ln in fresh]
+
+
+def edit_hints(before: str | None, after: str, path: str) -> list[Finding]:
+    """All post-edit non-blocking AST hints (removed methods still called + newly undefined names)."""
+    return missing_methods(before, after, path) + undefined_names(before, after, path)
+
+
+__all__ = ["LANDED", "MISSING_METHOD", "SYNTAX", "UNDEFINED_NAME", "FileStates", "Finding", "Replay", "apply_edit",
+           "edit_hints", "missing_methods", "refusal", "replay_edits", "syntax_error", "undefined_names"]
