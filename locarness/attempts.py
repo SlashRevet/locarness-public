@@ -35,8 +35,9 @@ class Escalation:
 
 
 SAME = Escalation("same", ("blocked",), None)
+SAME_ALL = Escalation("same_all", ("blocked", "budget"), None)
 THINK_SECOND = Escalation("think_second", ("blocked", "budget"), THINK)
-ESCALATIONS = {e.name: e for e in (SAME, THINK_SECOND)}
+ESCALATIONS = {e.name: e for e in (SAME, SAME_ALL, THINK_SECOND)}
 
 
 def escalation(name: str) -> Escalation:

@@ -152,3 +152,93 @@ def test_headless_autodiscovers_docs_refs_and_honors_opt_out(tmp_path: Path):
     ns.no_find_symbol = True
     _, ref_roots2, rc2 = _build_headless_config(ns, tmp_path)
     assert ref_roots2 == [] and rc2.enable_find_symbol is False
+
+
+def test_micro_cot_fires_selectively_on_failures_and_pre_edit_only():
+    from types import SimpleNamespace
+    from locarness.triage import micro_cot_notice
+
+    s = lambda a, r: SimpleNamespace(action=a, result=r)
+    assert micro_cot_notice([]) is None
+    assert micro_cot_notice([s("read_file", "ok")]) is None
+    assert micro_cot_notice([s("read_file", "ok"), s("read_part", "ok")]) is not None
+    assert micro_cot_notice([s("read_file", "ok"), s("replace", "replaced in a.py")]) is None
+    assert micro_cot_notice([s("run_tests", "3 passed")]) is None
+    assert micro_cot_notice([s("run_tests", "FAILED test_x - AssertionError")]) is not None
+    assert micro_cot_notice([s("replace", "replaced in a.py\nHINT [UNDEFINED_NAME]: Ref")]) is not None
+
+
+def test_build_sub_accept_cmd_skips_test_symbols_when_tests_protected(tmp_path: Path):
+    from locarness.autosplit import build_sub_accept_cmd
+
+    (tmp_path / "sheet").mkdir()
+    cmd = build_sub_accept_cmd(tmp_path, "python3 -m compileall -q sheet", ["sheet"], ["Range", "test_tokenizer_basic", "TokenizeFormulaText"], protected=["tests"], source_goal="Add Range AST node")
+    assert "Range" in cmd and "test_tokenizer_basic" not in cmd and "TokenizeFormulaText" not in cmd
+
+
+def test_apply_edit_unique_whitespace_and_single_line_indent_fallback():
+    from locarness.editcheck import apply_edit
+
+    before = "def f():\n    x = 1   \n    return x\n"
+    after, msg = apply_edit("replace", {"path": "a.py", "old": "    x = 1\n    return x", "new": "    x = 2\n    return x"}, before)
+    assert after is not None and "x = 2" in after and "auto-aligned" in msg
+    after2, msg2 = apply_edit("replace", {"path": "a.py", "old": "        x = 1", "new": "        x = 9"}, before)
+    assert after2 is not None and "    x = 9\n" in after2 and "auto-aligned" in msg2
+
+
+def test_classify_edge_result_distinguishes_impl_crash_from_test_setup_error():
+    from locarness.edge_audit import classify_edge_result
+
+    impl_tb = 'ERROR: test_x\nTraceback:\n  File "test_edge_audit.py", line 8\n  File "/ws/sheet/sheet.py", line 42\nRecursionError: max depth'
+    test_tb = 'ERROR: test_x\nTraceback:\n  File "test_edge_audit.py", line 4\nImportError: cannot import name foo'
+    assert classify_edge_result(1, impl_tb) == "impl_crash"
+    assert classify_edge_result(1, test_tb) == "harness_error"
+
+
+def test_dead_ends_notice_and_same_all_escalation():
+    from locarness.attempts import escalation
+    from locarness.triage import dead_ends_notice
+
+    rows = [
+        {"action": "replace", "result": "replaced in sheet/tokens.py"},
+        {"action": "write_file", "result": "nothing changed: `new` is the same as `old`"},
+        {"action": "run_tests", "result": "exit 1\n- FAIL test_g3_concat_precedence: #VALUE! != '33'"},
+    ]
+    note = dead_ends_notice(rows, "budget")
+    assert "sheet/tokens.py" in note and "no-op resend" in note and "test_g3_concat_precedence" in note
+    esc = escalation("same_all")
+    assert "budget" in esc.restart_on and "blocked" in esc.restart_on and esc.later is None
+
+
+def test_run_actions_test_exit_124_skips_hook_checks_and_emits_timeout_hint():
+    from types import SimpleNamespace
+    from locarness.run_actions import RunActions
+
+    calls = []
+    class Dummy(RunActions):
+        accept = "python3 -m unittest"
+        steps = []
+        edits_since_test = 1
+        last_test = ""
+        history = SimpleNamespace(previous=lambda: None, record=lambda *a: None)
+        lang = SimpleNamespace(digest=lambda c, o, *a, **k: f"exit {c}", failure_ids=lambda o: [], failure_lines=lambda o: [])
+        hooks = SimpleNamespace(checks=lambda *a, **k: [SimpleNamespace(cmd="proofs", label="proofs")])
+        def _run_cmd(self, cmd, label, sid):
+            calls.append(cmd)
+            return 124, "timed out"
+        def _state(self):
+            return "s"
+
+    code, text = Dummy()._test(None)
+    assert code == 124 and calls == ["python3 -m unittest"] and "TIMEOUT (exit 124)" in text
+
+
+def test_local_self_rescue_diagnosis_reads_bundle_and_returns_compact_diagnosis(tmp_path: Path):
+    from types import SimpleNamespace
+    from locarness.escalation import local_self_rescue_diagnosis
+
+    bundle = tmp_path / "escalation_F-001.md"
+    bundle.write_text("# Failure\n_check rejects str before _arith\n", encoding="utf-8")
+    fake = SimpleNamespace(complete=lambda msgs, **kw: SimpleNamespace(text="- sheet/evaluate.py:51: _check rejects str before &"))
+    out = local_self_rescue_diagnosis(fake, {"bundle_path": str(bundle)})
+    assert "sheet/evaluate.py:51" in out

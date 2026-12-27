@@ -101,14 +101,26 @@ def closest_place(text: str, old: str, path: str) -> Finding | None:
     for norm, what in ((str.rstrip, "only by spaces at the ends of lines"), (str.strip, "only by indentation")):
         hits = _matches(tl, ol, norm)
         if len(hits) == 1:
-            return Finding(MISS, f"Your `old` differs from lines {hits[0] + 1}–{hits[0] + len(ol)} of {path} {what}.")
+            return Finding(MISS, f"Your `old` differs from lines {hits[0] + 1}–{hits[0] + len(ol)} of {path} {what}.{_snippet(tl, hits[0], hits[0] + len(ol))}")
     skipped = [(k, j) for k in range(len(tl) - len(ol)) for j in range(1, len(ol))
                if tl[k:k + j] + tl[k + j + 1:k + len(ol) + 1] == ol]
     if len(skipped) == 1:
         k, j = skipped[0]
         return Finding(MISS, f"Lines {k + 1}–{k + len(ol) + 1} of {path} match your `old` except line {k + j + 1} "
-                             f"(`{_line(text, k + j + 1)}`), which your `old` leaves out.")
+                             f"(`{_line(text, k + j + 1)}`), which your `old` leaves out.{_snippet(tl, k, k + len(ol) + 1)}")
     return _first_difference(text, tl, ol, path)
+
+
+def short_file_hint(text: str, path: str, max_lines: int = 40) -> Finding | None:
+    """When `closest_place` finds no match on a short file, inline the whole file so the model stops guessing."""
+    tl = text.splitlines()
+    return Finding(MISS, f"No line in {path} matched your `old`. Full file ({len(tl)} lines):\n" + "\n".join(tl)) if 0 < len(tl) <= max_lines else None
+
+
+def _snippet(tl: list[str], start: int, end: int) -> str:
+    hi = min(len(tl), start + min(20, max(1, end - start)))
+    body = "\n".join(tl[max(0, start):hi])
+    return f"\nActual lines {start + 1}–{hi}:\n{body}" if body else ""
 
 
 def _gutter_place(text: str, old: str, path: str) -> Finding | None:
@@ -145,8 +157,8 @@ def _first_difference(text: str, tl: list[str], ol: list[str], path: str) -> Fin
         if at >= len(tl) or tl[at].strip() != want.strip():
             got = f"`{_line(text, at + 1)}`" if 0 <= at < len(tl) else "the end of the file"
             return Finding(MISS, f"Your `old` matches {path} from line {k + 1} up to line {at}; at line {at + 1} the file has "
-                                 f"{got}, your `old` has `{want.strip()[:LINE_CHARS]}`.")
+                                 f"{got}, your `old` has `{want.strip()[:LINE_CHARS]}`.{_snippet(tl, k, max(at + 2, k + len(ol)))}")
     return None
 
 
-__all__ = ["MISS", "NOTE_NAMES", "closest_place", "named_places", "note_names"]
+__all__ = ["MISS", "NOTE_NAMES", "closest_place", "named_places", "note_names", "short_file_hint"]

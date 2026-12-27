@@ -41,6 +41,7 @@ class BenchOptions:
     model_profile: str = ""  # D-215: a key of backend.PROFILES whose context, step cap, sampling and reasoning level this run takes ("" = none: today's flags); needs --no-profiles
     escalation: str = "think_second"  # D-117: which endings restart and the later attempt's profile; default "think_second" (blocked or budget, then thinking) since 2026-10-12 (R-370: E15 10/10, E08 10/10); "same" = D-105's plain restart
     repair: bool = False  # Phase 2 opt-in: capture F-### on failed prove/accept, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap
+    auto_split: bool = True  # full-power default: triage + scope_heal + incremental autosplit on non-accepted attempts (opt-out: --no-auto-split)
 
 
 def role_opening(key: str) -> str | None:
@@ -71,7 +72,8 @@ def run_config(project: Project, item: Item, role: str | None = None, opts: Benc
     opts = opts or BenchOptions()
     cfg = RunConfig(write_roots=["sheet"], protected=["tests"], show_roots=["sheet", f"tests/{item.visible}"],
                     list_roots=["tests"], spec=project.spec, git=False, role=role,
-                    context_tokens=opts.context_tokens, max_output_tokens=opts.max_output_tokens)
+                    context_tokens=opts.context_tokens, max_output_tokens=opts.max_output_tokens,
+                    enable_find_symbol=True, micro_cot=False, forbid_large_rewrite_lines=180, edits_before_test=2, noop_runs_checks=True, circles_to_escalate=3)
     return replace(cfg, **opts.run_overrides)
 
 
@@ -160,11 +162,28 @@ def run_bench_item(project: Project, item: Item, model: ChatModel, opts: BenchOp
     to `opts.restarts` times, under the escalation's later profile; the last attempt is scored, the seconds count every
     attempt, and the entry names the attempts and the first one's ending."""
     esc = escalation(opts.escalation)
-    tries = run_attempts(lambda k: _attempt(project, item, model_for(model, esc, k), opts, out, k),
-                         lambda a: a[0].end_reason if a[0] else None, opts.restarts, esc)
+    dead_ends: list[str] = []
+    repair_metas: list[dict] = []
+
+    def _run_try(k: int):
+        res = _attempt(project, item, model_for(model, esc, k), opts, out, k, dead_ends=dead_ends[-1] if dead_ends else "")
+        out_k, rows_k, ws_k, work_k, secs_k, ref_k = res
+        if opts.repair and out_k is not None and out_k.end_reason != "accepted":
+            out_k, rows_k, rep_s, rmeta = _run_phase2_repair(project, item, model_for(model, esc, k), opts, ws_k, work_k, out_k, rows_k)
+            secs_k += rep_s
+            if rmeta:
+                repair_metas.append(rmeta)
+            res = (out_k, rows_k, ws_k, work_k, secs_k, ref_k)
+        if out_k is not None and out_k.end_reason != "accepted":
+            from locarness.triage import dead_ends_notice
+            if note := dead_ends_notice([dict(r) for r in rows_k], out_k.end_reason, getattr(out_k, "last_test", "")):
+                dead_ends.append(note)
+        return res
+
+    tries = run_attempts(_run_try, lambda a: a[0].end_reason if a[0] else None, opts.restarts, esc)
     outcome, rows, ws, work, _, refused = tries[-1]
-    extra_s, repair_meta = 0.0, None
-    if opts.repair and outcome is not None:
+    extra_s, repair_meta = 0.0, (repair_metas[-1] if repair_metas else None)
+    if opts.repair and outcome is not None and outcome.end_reason == "accepted":
         outcome, rows, extra_s, repair_meta = _run_phase2_repair(project, item, model, opts, ws, work, outcome, rows)
     entry = _entry(item, model, outcome, rows, round(sum(a[4] for a in tries) + extra_s, 1), project.score(item, ws, work / "score"))
     entry["attempts"] = len(tries)
@@ -192,7 +211,7 @@ def _run_phase2_repair(project: Project, item: Item, model: ChatModel, opts: Ben
     edge_meta = None
     if outcome.end_reason == "accepted":
         edge = run_edge_audit(ws, model, item.request, list(outcome.files_changed) or ["sheet"], TEST_CMD)
-        edge_meta = {"status": edge["status"], "cases": edge.get("cases", [])}
+        edge_meta = {"status": edge["status"], "reason": edge.get("reason", ""), "tail": edge.get("tail", ""), "cases": edge.get("cases", [])}
         if edge["status"] != "failed":
             return outcome, rows, time.monotonic() - t0, {"edge_audit": edge_meta}
         verify_cmd = edge["verify_cmd"]
@@ -202,11 +221,15 @@ def _run_phase2_repair(project: Project, item: Item, model: ChatModel, opts: Ben
     if not any(d["tag"] == "slice" for d in store.domains()):
         store.add_domain("slice", "Scoped repair", kind="code")
     rc = run_config(project, item, role_opening(opts.role), opts)
-    sdef = {"title": item.title, "write_roots": list(outcome.files_changed) or ["sheet"], "accept_cmd": verify_cmd}
+    sdef = {"title": item.title, "write_roots": list(rc.write_roots), "accept_cmd": verify_cmd}
+    from locarness.workspace import restore_workspace, snapshot_workspace
+    snap = snapshot_workspace(ws) if outcome.end_reason == "accepted" else None
     try:
         rep = run_slice_repair(ws, store, model, rc, sdef, failed_out, model.model, run_fn=run_item, escalate_fn=write_escalation_bundle)
     finally:
         cleanup_edge_audit(ws)
+    if snap is not None and not rep["repaired"]:
+        restore_workspace(ws, snap)
     new_out = rep["outcome"] if rep["repaired"] or outcome.end_reason != "accepted" else outcome
     new_rows = store.run_steps(new_out.run_id) if new_out and rep["repaired"] else rows
     meta = {"failure_id": rep["failure_id"], "repaired": rep["repaired"]}
@@ -226,7 +249,7 @@ def move_aside(out: Path, name: str, k: int) -> None:
     (out / f"{name}.jsonl").rename(out / f"{name}-a{k - 1}.jsonl")
 
 
-def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions, out: Path, k: int) -> tuple:
+def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions, out: Path, k: int, *, dead_ends: str = "") -> tuple:
     """One attempt on a fresh start state: (outcome, rows, ws, work, seconds, refused). Before attempt k > 1 the previous
     attempt's work folder and steps move aside to <item>-a<k-1>-work and <item>-a<k-1>.jsonl (D-105)."""
     work = out / f"{item.id}-work"
@@ -243,13 +266,19 @@ def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions,
             install_regression_proofs(project, item, ws)
     store = Store(work / "store.db")
     store.add_domain(item.domain, item.domain, kind="code")
-    pid = store.add_item(item.title, item.request, primary=item.domain, accept=TEST_CMD, budget=budget,
+    req_text = f"{item.request}\n\n## Prior Attempt Dead Ends (do not repeat)\n{dead_ends}" if dead_ends else item.request
+    pid = store.add_item(item.title, req_text, primary=item.domain, accept=TEST_CMD, budget=budget,
                          author="user", hooks=opts.hooks)
     store.set_status(pid, "approved")
     t0 = time.monotonic()
     refused = ""
     try:
-        outcome = run_item(store, model, pid, ws, run_config(project, item, role_opening(opts.role), opts))
+        rc = run_config(project, item, role_opening(opts.role), opts)
+        outcome = run_item(store, model, pid, ws, rc)
+        if outcome.end_reason != "accepted" and opts.auto_split:
+            from locarness.cli_headless import _recover_autosplit
+            sdef = {"title": item.title, "goal": item.request, "write_roots": list(rc.write_roots), "required_symbols": [], "accept_cmd": TEST_CMD}
+            outcome = _recover_autosplit(store, model, ws, rc, sdef, outcome, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain)
     except RunRefused as e:
         outcome = None
         refused = str(e)

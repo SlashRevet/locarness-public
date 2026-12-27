@@ -1,19 +1,11 @@
-"""The code-mode run's actions, its checks, and the edit guards (split out of run.py, D-047 a).
-
-A mixin of `Run`: the methods use the run's state (workspace, config, hooks, store, counters).
-    execute     one action: read, edit (write roots, protected paths, hook refusals), tests, done, to_plan
-    checks      ACCEPT-0 before the run; hook before-checks (GATE-1), the acceptance, hook after-checks
-    guards      LOOP-1 (back to an earlier state), LOOP-2 (edits without tests), LOOP-4 (second circle blocks),
-                LOOP-5 (opt-in: steps repeating earlier ones exactly block the run); D-095: each reads the state's
-                verdict first (`testhistory`), so no guard ends a run on files it never found red
-"""
+"""Code-mode run actions, checks, and edit guards (mixin of `Run`, D-047 a)."""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 from .editcheck import apply_edit, edit_hints, refusal
-from .editplace import closest_place, named_places
+from .editplace import closest_place, named_places, short_file_hint
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
 from .find_symbol import find_symbol
 from .refbook import read_ref
@@ -86,13 +78,18 @@ class RunActions:
         lang = self.lang  # D-108: the run's language reads the output (unittest or cargo)
         text = lang.digest(code, out, newly=newly_red(lang.failure_ids(out), previous), since=since)
         failing, lines = lang.failure_ids(out), lang.failure_lines(out)
-        for check in self.hooks.checks(action, before=False):
+        if code in (124, 137):
+            text += f"\nKILLED/TIMEOUT (exit {code}): code hung, hit an infinite loop, or OOM'd — check while-loops / recursion termination in the file you just edited."
+        for check in ([] if code in (124, 137) else self.hooks.checks(action, before=False)):
             c_code, c_out = self._run_cmd(check.cmd, check.label, step_id)
             text += "\n\n" + lang.digest(c_code, c_out, check.label, check.cmd, newly_red(lang.failure_ids(c_out), previous), since)
             failing += lang.failure_ids(c_out)
             lines += lang.failure_lines(c_out)
             if c_code != 0 and code == 0:
                 code, self.last_test = c_code, f"{check.label} failed"
+            if c_code in (124, 137):
+                text += f"\nKILLED/TIMEOUT (exit {c_code}): code hung, hit an infinite loop, or OOM'd — check while-loops / recursion termination in the file you just edited."
+                break
         self.history.record(len(self.steps), self._state(), code == 0, failing, lines)  # D-095, D-100
         return code, text
 
@@ -159,14 +156,14 @@ class RunActions:
         return f"unknown action {name}", None
 
     def _dedup_read(self, name: str, args: dict, out: str) -> str:
-        # Only dedup reads from the last 2 steps (still in recent context; catches A->A and A->B->A->B
-        # ping-pong loops without blocking legitimate re-reads of older files evicted from the stateless prompt).
         for prev in reversed(self.steps[-3:-1]):
-            if prev.action in EDITS and prev.result.startswith(("replaced in ", "wrote ", "appended ")):
+            if prev.action in EDITS and (prev.result.startswith(("replaced in ", "wrote ", "appended ")) or "occurs 0 times" in prev.result):
                 break
             if prev.action == name and prev.args == args:
                 target = args.get("path", "") + (f" ({args['part']})" if "part" in args else "")
-                return f"{REPEAT_READ_PREFIX} location `{target}` earlier in this run (file unchanged) — do not re-read; edit your writable files or inspect a different line range."
+                if prev.result.startswith(REPEAT_READ_PREFIX) or "\n[NOTE: Already read " in prev.result:
+                    return f"{REPEAT_READ_PREFIX} location `{target}` earlier in this run (file unchanged) — do not re-read; edit your writable files or inspect a different line range."
+                return f"{out}\n[NOTE: Already read `{target}` — do not re-read again; edit your writable files or run_tests next.]"
         return out
 
     def _edit(self, name: str, args: dict, step_id: str) -> tuple[str, str | None]:
@@ -206,15 +203,16 @@ class RunActions:
         return result + "".join("\n" + f.text for f in found) + self._after_edit(step_id), self._loop4()
 
     def _noop(self, noop, name: str, args: dict, step_id: str | None) -> str:
-        """D-099: NOOP-1's answer, plus the resend line when this exact call was answered so before; codes counted (R-083).
-        D-100: a no-op re-sending the run's own last edit of the file is answered with that step and the tests after it;
-        D-104 (`noop_runs_checks`): when no check ran since that step, the harness runs them first and the digest follows."""
+        """NOOP-1 / D-099 / D-100 / D-104: answer no-op edits and always surface current test failures when enabled."""
         tested = ""
         if (own := own_resend(name, args, self.steps[:-1])) is not None:
-            if self.history.latest_since(own.n) is None and self.cfg.noop_runs_checks:  # D-104: run them, not "run the tests"
+            if self.history.latest_since(own.n) is None and self.cfg.noop_runs_checks:
                 self.auto_tests += 1
                 tested = f"\nNOOP-1: no test had run since step {own.n}; the harness ran them:\n{self._test(step_id)[1]}"
             noop = own_answer(own, self.history.latest_since(own.n), self.steps[-1].note)
+        if not tested and self.cfg.noop_runs_checks and self.history.verdict(self._state()) is None and (len(self.steps) < 2 or self.steps[-2].action != "run_tests"):
+            self.auto_tests += 1
+            tested = f"\nNOOP-1: current test output ({'use surgical `replace` on the failing function instead of rewriting the whole file' if name == 'write_file' else 'change a DIFFERENT line, do not resend'}):\n{self._test(step_id)[1]}"
         earlier = next((s.n for s in self.steps[:-1] if s.action == name and s.args == args and is_noop(s.result)), None)
         found = [noop] + ([resend_line(earlier)] if earlier else [])
         for f in (f for f in found if f.code):
@@ -227,7 +225,7 @@ class RunActions:
         if not self.cfg.edit_places or name != "replace" or before is None:
             return ""
         found = (named_places(before, args["old"], self.steps[-1].note, args["path"]) if noop
-                 else closest_place(before, args["old"], args["path"]))
+                 else closest_place(before, args["old"], args["path"]) or short_file_hint(before, args["path"]))
         if found is None:
             return ""
         self._count(step_id, found)
@@ -319,7 +317,9 @@ class RunActions:
         if verdict:
             return f"LOOP-1: the files are as after step {earlier}, which passed every check; call done."
         self.circles += 1
-        return "\n".join(x for x in (tested, LOOP_LINE.format(n=earlier)) if x)
+        prev_c = next((c for c in reversed(self.history._checks) if c.state == state and c.lines), None) if hasattr(self.history, "_checks") else None
+        why = ("\nThat state failed:\n" + "\n".join(prev_c.lines[:3])) if prev_c else ""
+        return "\n".join(x for x in (tested, LOOP_LINE.format(n=earlier) + why) if x)
 
     def _untested_edits(self, step_id: str) -> str:
         """LOOP-2: the notice. LOOP-2b (D-090, `auto_tests`): the harness runs the tests here, through the same path as
@@ -382,7 +382,7 @@ def repeat_of(steps: list[StepView], i: int) -> int | None:
     A step without a valid action (cutoff, invalid JSON) is never a repeat: STEP-1/STEP-2 own those."""
     if not steps[i].action:
         return None
-    if steps[i].result.startswith(REPEAT_READ_PREFIX):
+    if steps[i].result.startswith(REPEAT_READ_PREFIX) or "\n[NOTE: Already read " in steps[i].result:
         return next((e.n for e in steps[:i] if e.action == steps[i].action and e.args == steps[i].args), None)
     key = _key(steps[i])
     return next((e.n for e in steps[:i] if e.action and _key(e) == key), None)

@@ -57,12 +57,19 @@ def _format_attempts(attempts: list[dict]) -> str:
     return "\n\n".join(blocks)
 
 
+def _latest_error(record: dict) -> str:
+    failed = [str(a.get("error") or "").strip() for a in (record.get("attempts") or []) if not a.get("passed") and a.get("error")]
+    return failed[-1] if failed else str(record.get("assertion_diff") or "")
+
+
 def _fallback_source_blocks(ws: Path, record: dict, max_chars: int) -> str:
-    """Include live or snapshotted target file contents when AST slicing finds no symbols (e.g. C/TS/new files)."""
+    """Include live or snapshotted target file contents when AST slicing finds no symbols (e.g. C/TS/new/dir roots)."""
     snaps = dict(record.get("file_snapshots") or {})
     root = ws.resolve()
+    trace_blob = _latest_error(record)
+    candidates: list[Path] = []
     for rel in record.get("touched_files") or []:
-        clean = rel.strip().lstrip("./")
+        clean = rel.strip().lstrip("./").rstrip("/")
         if clean in snaps:
             continue
         p = (root / clean).resolve()
@@ -71,10 +78,19 @@ def _fallback_source_blocks(ws: Path, record: dict, max_chars: int) -> str:
         except ValueError:
             continue
         if p.is_file():
-            try:
-                snaps[clean] = p.read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                pass
+            candidates.append(p)
+        elif p.is_dir():
+            files = sorted(c for c in p.rglob("*") if c.is_file() and "__pycache__" not in c.parts and not c.name.startswith("."))
+            files.sort(key=lambda c: (0 if c.relative_to(root).as_posix() in trace_blob else 1, c.as_posix()))
+            candidates.extend(files)
+    for p in candidates:
+        rel_key = p.relative_to(root).as_posix()
+        if rel_key in snaps:
+            continue
+        try:
+            snaps[rel_key] = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
     if not snaps:
         return "_No matching AST symbols or source snapshots found; request specific file/line ranges if needed._"
     blocks: list[str] = []
@@ -89,15 +105,21 @@ def _fallback_source_blocks(ws: Path, record: dict, max_chars: int) -> str:
     return "\n\n".join(blocks)
 
 
+def _render_source_section(ws: Path, record: dict, ctx: dict, max_ast_chars: int) -> str:
+    failing_snaps = _fallback_source_blocks(ws, record, min(max_ast_chars, 5000))
+    extra = [s for s in ctx["snippets"] if f"### `{s['anchor'].split(':')[1]}`" not in failing_snaps]
+    ast_only = "\n\n".join(f"### `{s['anchor']}` ({s['lines']})\n```\n{s['code']}\n```" for s in extra)
+    if not ast_only:
+        return failing_snaps
+    return f"{failing_snaps}\n\n{ast_only}" if failing_snaps.startswith("### ") else ast_only
+
+
 def render_escalation_md(ws: Path, record: dict, *, max_ast_chars: int = 10000) -> str:
     """Render the self-contained `escalation_F-###.md` markdown prompt for a cloud model."""
     fid = record["id"]
     ctx = slice_ast_context(ws, record.get("anchors") or record.get("touched_files", []), hops=1, max_chars=max_ast_chars)
     dec_lines = _decision_details(ws, record.get("violated_decisions") or [])
-    ast_blocks = "\n\n".join(
-        f"### `{s['anchor']}` ({s['lines']})\n```\n{s['code']}\n```"
-        for s in ctx["snippets"]
-    ) or _fallback_source_blocks(ws, record, max_ast_chars)
+    ast_blocks = _render_source_section(ws, record, ctx, max_ast_chars)
     callers = "\n".join(f"- `{c}`" for c in ctx["callers_1hop"]) or "- `(none)`"
     callees = "\n".join(f"- `{c}`" for c in ctx["callees_1hop"]) or "- `(none)`"
     allowed_roots = ", ".join(f"`{f}`" for f in record.get("touched_files", [])) or "`(see anchors)`"
@@ -136,9 +158,9 @@ _Only the target functions/structs under the active AST anchors (or the latest l
 ## 5. Immutable Verification Gate
 - **Command:** `{record.get("verification_cmd", "")}`
 - **Contract SHA-256:** `{record.get("contract_hash", "")}`
-- **Failing assertion diff (must be resolved without weakening tests):**
+- **Latest failing assertion diff (must be resolved without weakening tests):**
 ```
-{record.get("assertion_diff", "")}
+{_latest_error(record)}
 ```
 
 ## 6. Strict Output Format Instruction
@@ -167,3 +189,45 @@ def write_escalation_bundle(ws: Path, failure_id: str, *, max_ast_chars: int = 1
     rec["escalation_bundle"] = out_path.relative_to(ws).as_posix()
     save_failures(ws, records)
     return {"ok": True, "failure_id": fid, "bundle_path": str(out_path), "relative_path": rec["escalation_bundle"], "bytes": len(md)}
+
+
+def local_self_rescue_diagnosis(model, esc: dict | None, *, max_chars: int = 24000) -> str:
+    """A7 Local Self-Rescue (No-Think): 1 fresh diagnostic call on `escalation_F-###.md` for root cause."""
+    if not esc or not hasattr(model, "complete"):
+        return ""
+    bpath = Path(str(esc.get("bundle_path") or ""))
+    if not bpath.is_file():
+        return ""
+    raw = bpath.read_text(encoding="utf-8", errors="replace").split("\n## 6.", 1)[0]
+    half = max_chars // 2
+    report = raw if len(raw) <= max_chars else raw[:half] + "\n... [middle truncated] ...\n" + raw[-half:]
+    sys_msg = (
+        "You are a senior debugging advisor. Read the failure report and code slice carefully. "
+        "Reply in 3 to 5 concise bullet points ONLY: (1) exact file, function, and line causing the bug, "
+        "(2) why the current logic breaks the failing test and any regressions, (3) exact minimal edit needed. "
+        "Do NOT dump full files."
+    )
+    try:
+        reply = model.complete(
+            [{"role": "system", "content": sys_msg}, {"role": "user", "content": report}],
+            max_tokens=1536,
+        )
+        return (getattr(reply, "text", "") or "").strip()[:2000]
+    except Exception:
+        return ""
+
+
+def try_local_self_rescue(ws: Path, store, model, repair_rc, slice_def: dict, rec: dict, esc: dict, *, run_fn, build_brief_fn, promote_fn, repair_hooks: list[str], adapted: list[str]) -> dict | None:
+    """Run 1 final surgical repair attempt guided by a fresh No-Think diagnosis of `escalation_F-###.md`."""
+    diag = local_self_rescue_diagnosis(model, esc)
+    if not diag:
+        return None
+    fid = rec["id"]
+    sr_brief = f"## Fresh Root-Cause Diagnosis (Self-Rescue)\n{diag}\n\n" + build_brief_fn(ws, rec, original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""))
+    sid = store.add_item(f"Repair {fid} (self-rescue): {slice_def['title']}", sr_brief, primary="slice", accept=slice_def["accept_cmd"], budget=max(8, int(slice_def.get("budget") or getattr(repair_rc, "budget", 12))), author="user", hooks=repair_hooks)
+    store.set_status(sid, "approved", note=f"self-rescue {fid}")
+    out = run_fn(store, model, sid, ws, repair_rc, project=ws)
+    if out.end_reason != "accepted":
+        return None
+    promo = promote_fn(ws, fid, root_cause=f"Fixed in local self-rescue: {diag[:120]}")
+    return {"repaired": True, "self_rescued": True, "failure_id": fid, "outcome": out, "promotion": promo, "adapted": adapted}

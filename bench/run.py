@@ -45,8 +45,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--context", type=int, default=defaults.context_tokens, help="context tokens the loop plans with (wide-32k: 32768)")
     ap.add_argument("--max-output", type=int, default=defaults.max_output_tokens, help="STEP-1 cap per step")
     ap.add_argument("--restarts", type=int, default=defaults.restarts, help="D-105: restarts of an attempt a guard ended (blocked); 0 = off")
-    ap.add_argument("--escalation", choices=["same", "think_second"], default=defaults.escalation,
-                    help="D-117: same = D-105 (blocked, the same profile); think_second = blocked or budget, the next attempt with thinking (dark)")
+    ap.add_argument("--escalation", choices=["same", "same_all", "think_second"], default=defaults.escalation,
+                    help="D-117: same = blocked; same_all = blocked or budget (same profile); think_second = blocked or budget with thinking")
     ap.add_argument("--profiles", action=argparse.BooleanOptionalAction, default=defaults.profiles,
                     help="D-112: a profile per item (items.toml `profile`; the rule only recorded) sets thinking per item; default on since R-335; --no-profiles = one mode for every item")
     ap.add_argument("--model-profile", default=defaults.model_profile, choices=["", *PROFILES],
@@ -54,6 +54,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cfg", action="append", default=[], metavar="KEY=VALUE",
                     help="set a RunConfig field, repeatable, e.g. stall_repeats=3, cutoffs_per_run=2, list_dir_on_miss=true")
     ap.add_argument("--repair", action="store_true", help="Phase 2 opt-in: capture F-### on failure, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap")
+    ap.add_argument("--auto-split", action=argparse.BooleanOptionalAction, default=defaults.auto_split,
+                    help="full-power triage + scope_heal + incremental autosplit on non-accepted attempts (default: on; --no-auto-split to opt out)")
     return ap
 
 
@@ -67,7 +69,7 @@ def bench_options(a: argparse.Namespace, overrides: dict) -> BenchOptions:
     return BenchOptions(budget=a.budget, hooks=[h for h in a.hooks.split(",") if h], role=a.role,
                         context_tokens=context, max_output_tokens=cap, run_overrides=overrides,
                         budget_per_goal=a.budget_per_goal, regression_proofs=a.regression_proofs,
-                        restarts=a.restarts, profiles=a.profiles, escalation=a.escalation, model_profile=a.model_profile, repair=a.repair)
+                        restarts=a.restarts, profiles=a.profiles, escalation=a.escalation, model_profile=a.model_profile, repair=a.repair, auto_split=a.auto_split)
 
 
 def model_profile_problem(a: argparse.Namespace) -> str | None:

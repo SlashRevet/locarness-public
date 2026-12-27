@@ -74,7 +74,9 @@ Follow-up single-round (`8`-task probe set: `E06, E08, E09, E11, E13, E15, E16, 
 | Model & Quant | Hardware & Mode | Hooks | Full Hidden Pass | Hidden Assertions | Regressions | Notes |
 |---|---|---|---:|---:|---:|---|
 | **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | Baseline (`_dedup_read` fix only) | `[]` | 1 / 8 (12.5%) | — | **0** | `26m 14s`, `0` invalid steps |
-| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | **`+ undefined_names()` + `edits_before_test=2`** | `[]` | **4 / 8 (50.0%)** | — | **0** | **`4×` lift (`15m 43s`), `0` invalid, `0` blocked** |
+| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | **`+ undefined_names()` + `edits_before_test=2`** | `[]` | 1 / 8 full (4 / 8 vis) | 41 / 73 (56.2%) | **0** | `15m 43s`, `0` invalid, `0` blocked |
+| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think, 3×8)* | **Full-power stack (`Run 2/4/5`, `parallel=2`)** | **`['prove', 'minimap']`** | **6 / 24 (25.0%)** | **122 / 219 (55.7%)** | **0*** | **`2/8` every round; `0` invalid across all 24; `E06` `3/3` PASS** |
+| **Qwen3.5-9B `Q8_0`** *(RTX 5080, 32K, No-Think)* | **`+ #19 micro_cot=ON` (`Run 3`, negative A/B)** | `['prove', 'minimap']` | 1 / 8 (12.5%) | 29 / 73 (39.7%) | **0*** | Inline CoT hurt `9B` (`64.4% → 39.7%`, `2.2×` slower); reverted to opt-in |
 | **Qwen3.5-9B `BF16`** *(A100, 63/64 matrix, pre-fix)* | Locarness No-Think (`32K` / `64K`) | `[]` | 3 / 8 (`32K`), 3 / 7 (`64K`) | — | **0** | `64K` gave zero gain over `32K`; `Think-ON` dropped to `1/8` |
 | **Gemma-4-12B-QAT** *(RTX 5080, 32K)* | Default `think_second` / pure No-Think | `[]` | 3 / 8 / 2 / 8 | — | **0** | 5 default failures hit 8K thinking cutoff on escalation |
 | **Qwen3.8-27B `UD-Q4_K_XL`** *(A100, 32K, No-Think)* | Partial run (`E06..E13`, stopped early) | **`[]` (OFF)** | 1 / 5 (20.0%) | 37 / 44 (84.1%) | **0** | All 5 passed visible tests (`accepted`) but missed 1–2 hidden edge cases |
@@ -82,6 +84,29 @@ Follow-up single-round (`8`-task probe set: `E06, E08, E09, E11, E13, E15, E16, 
 | **Qwen3.8-27B `Q2_K_XL`** *(prior 3×8 reference)* | Full Locarness (`16K`, No-Think) | **`['prove', 'minimap']`** | **23 / 24 (95.8%)** | **216 / 219 (98.6%)** | **0** | **2-bit + `prove/minimap` beat `Q4` without hooks (`84.1%`) and matched `BF16` without hooks (`97.1%`)** |
 
 *Transparency note:* The `Think-ON` A100 cells for `Qwen3.8-27B BF16` (`0/7`) and `UD-Q4_K_XL` (`0/8`) hit `900s` HTTP socket timeouts (`steps=1`) due to two `llama-server` processes sharing one A100 at `4–6 tok/s` and are excluded from reasoning comparisons. Following this finding, `bench.run` (`--hooks prove,minimap`) and `lc headless` (`find_symbol`, `minimap`, `auto_split`, `docs/refs`, rollback, `wave_escalation`) were switched to **full-power default-on (opt-out)**.
+
+---
+
+## 2.2 Small-Model Friction Microscope (`Qwen3.5-9B Q8_0`, Core-4 `E06/E08/E11/E13`, Pure No-Think `R0`, 2026-12-26/27)
+
+Using `Qwen3.5-9B Q8_0` (local RTX 5080, LM Studio, `32K` ctx, **pure No-Think default `R0`**, `1` worker, `--restarts 1 --escalation same_all --repair --cfg enable_find_symbol=false`) as a friction microscope on the 4 solvable probe tasks (`E06, E08, E11, E13` = `33` hidden tests), iterative general-purpose harness fixes lifted 3-run average performance from **`54.5%` → `84.8%` (`93.9%` / `4/4` accepted peak)** with **`0` regressions across all 9 accepted tasks**:
+
+| Run | Commit | E06 (9) | E08 (6) | E11 (8) | E13 (10) | Accepted | Full PASS (100% + 0 reg) | Hidden | Accepted Reg | Time |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Baseline (`core4-r1`)** | `4a047c0` | 2/9 | **6/6** | **8/8** | 2/10 | 2 / 4 | 2 / 4 | 18 / 33 (54.5%) | 0 (15 total) | 42.6m |
+| **Card A5 (`core4-r6`)** | `8d7e8b8` | **9/9** (0) | **6/6** (0) | **8/8** (0) | 8/10 (4) | 3 / 4 | **3 / 4** | **31 / 33 (93.9%)** | 0 (4 total) | 24.1m |
+| **Card A5-Val (`core4-r7`)** | `8d7e8b8` | 7/9 (0) | 2/6 (7) | **8/8** (0) | 5/10 (4) | 2 / 4 | 1 / 4 | 22 / 33 (66.7%) | 0 (11 total) | 26.0m |
+| **Card A8 (`core4-r10`)** | `f8c43d9` | 8/9 (0) | 5/6 (0) | 7/8 (0) | 8/10 (1) | 3 / 4 | 0 / 4 | 28 / 33 (84.8%) | **0** (1 total) | 28.9m |
+| **Card A8-Val (`core4-r11`)** | **`f8c43d9`** | 7/9 (0) | **6/6** (0) | **8/8** (0) | **10/10** (0) | **4 / 4 (100%)** | **3 / 4** | **31 / 33 (93.9%)** | **0** (0 total) | 39.7m |
+| **Card A9-Full (`core4-r12`)** | **`c6a74ab`** | 6/9 (0) | **6/6** (0) | **8/8** (0) | 5/10 (27) | 2 / 4 | **2 / 4** | 25 / 33 (75.8%) | **0** (27 total) | 35.6m |
+| **3-Run Avg (`r10–r12`)** | **`f8c43d9→c6a74ab`** | — | — | — | — | **3.0 / 4 (75.0%)** | 1.7 / 4 | **28.0 / 33 (84.8%)** | **0 / 9 accepted** | 34.7m |
+
+**Key general-purpose harness upgrades validated in this cycle (`v0.2.7`):**
+1. **Deterministic Dead-Ends Ledger + `same_all` escalation** (`9fe5f76`) and **workspace rollback on failed `edge_audit` repair** (`8d7e8b8`).
+2. **Scoped Repair before Wipe (`2c9edf7`)** + **non-blind Self-Rescue** (`f10e85c`, `61d51b2`, `908f4ea`, `107a9ed`: expand directory `write_roots`, prioritize latest failing attempt, strip conflicting cloud Section 6, raise `max_tokens=1536`, `exit 137` infinite-loop hint).
+3. **Static Python AST Guardrails in `editcheck.py`:** `EDIT-VARARG-SIG` (`08afd59` — catches leading-param drift on `*args` functions) and non-blocking `EDIT-DROPPED-CODE` (`f8c43d9` — flags dropped top-level defs or `isinstance` branches on full-file rewrites without forbidding `write_file`).
+4. **Grounded `autosplit` `required_symbols`** (`9be0c51`, `72339fd` — rejects hallucinated symbols and plain capitalized English prose words like `Tokenize`).
+5. **AST-validated `edge_audit` + `_noop` state cache** (`2670847`, `c6a74ab` — `textwrap.dedent` + per-case `ast.parse()` filter + `round_trip`/`boundary` templates; skip redundant `_noop` test re-runs on already-tested unchanged workspaces).
 
 ---
 

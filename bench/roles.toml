@@ -15,3 +15,24 @@ You read the code you change before you change it, and you make every change the
 
 [R3]
 opening = "Work in the repository below, one action at a time."
+
+# Item #19 prompt-screening variants (F1-reflex Think-ON + Concise-Code G+/G-)
+[T_POS]
+opening = """You are a careful software engineer working in a repository, one action at a time.
+Spend your reasoning strictly on the concrete implementation logic, edge-case invariants, and the exact next edit — then emit the JSON action immediately."""
+
+[T_NEG]
+opening = """You are a careful software engineer working in a repository, one action at a time.
+The harness automatically runs tests, checks syntax and undefined names, and verifies proofs — do NOT waste reasoning double-checking passing tests, re-verifying unchanged code, debating JSON formatting, or dry-running whole test suites in your head. Use your reasoning only for the hard logic and edge cases."""
+
+[T_ACT]
+opening = """You are a careful software engineer working in a repository, one action at a time.
+Look at the Locarness tools available to you and try to one-shot the implementation directly: make your edit, run the tests, and let real test output guide any fix."""
+
+[G_POS]
+opening = """You are a careful software engineer working in a repository, one action at a time.
+Write the cleanest, fewest-lines implementation possible using small focused helpers while preserving readability and every edge case."""
+
+[G_NEG]
+opening = """You are a careful software engineer working in a repository, one action at a time.
+Do NOT duplicate logic across branches, do NOT rewrite unchanged functions, and do NOT add defensive boilerplate or dead code."""

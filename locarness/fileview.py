@@ -337,12 +337,12 @@ def read_part(rel: str, text: str, part: str, cap: int, numbered: bool = False) 
         if b > len(lines):  # VIEW-1-range: a range past the end answers the lines that exist (L3 on RustProject: a refusal cost a step)
             note, b = f"{rel} has {len(lines)} lines, so `{part}` ends there; ", len(lines)
     else:
-        span = _span_of(text, part) if rel.endswith(".py") else rust_span(text, part) if rel.endswith(".rs") else c_span(text, part) if rel.endswith(C_EXTS) else None
+        sym = re.sub(r"^(?:async\s+)?(?:def|class|fn)\s+", "", part.strip()).split("(")[0]
+        span = _span_of(text, sym) if rel.endswith(".py") else rust_span(text, sym) if rel.endswith(".rs") else c_span(text, sym) if rel.endswith(C_EXTS) else None
         if span is None and not rel.endswith(".py"):  # LOOKUP-1 (D-123): never "none" from a reader that cannot read the file
             return not_found(rel, text, part)
         if span is None:
-            names = ", ".join(top_level_names(text)) or "none"
-            return f"{rel} has no function, class, or method named {part!r}; it has: {names}"
+            return f"{rel} has no function, class, or method named {part!r}; it has: {', '.join(top_level_names(text)) or 'none'}"
         a, b = span
     body = "\n".join(lines[a - 1:b])
     if len(body) > cap:

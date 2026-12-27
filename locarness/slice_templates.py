@@ -7,6 +7,7 @@ tests never guess wrong about existing conventions (e.g. `""` vs `None` for an e
 from __future__ import annotations
 
 import json
+import re
 import shlex
 import textwrap
 from pathlib import Path
@@ -38,26 +39,36 @@ def probe_python_baselines(ws: Path, setup: str, exprs: dict[str, str], cfg: Con
     return {"ok": False, "error": res.output.strip()[-400:], "values": {}}
 
 
+def _indent_block(raw: object, prefix: str = "        ", default: str = "pass") -> str:
+    txt = textwrap.dedent(str(raw or "")).strip() or default
+    return textwrap.indent(txt, prefix)
+
+
+def _safe_name(raw: object, fallback: str) -> str:
+    clean = re.sub(r"[^a-zA-Z0-9_]+", "_", str(raw or "")).strip("_")
+    return clean if clean and not clean[0].isdigit() else fallback
+
+
 def _render_python_state_case(kind: str, name: str, setup: str, spec: dict) -> str:
     if kind == "inverse_pair":
-        obs = str(spec["observe"])
-        do_act = textwrap.indent(str(spec["action"]).strip(), "        ")
-        undo_act = textwrap.indent(str(spec["inverse"]).strip(), "        ")
+        obs = str(spec["observe"]).strip()
+        do_act = _indent_block(spec["action"])
+        undo_act = _indent_block(spec["inverse"])
         return (
             f"    def test_{name}(self):\n{setup}\n"
             f"        before = {obs}\n{do_act}\n{undo_act}\n"
             f"        self.assertEqual({obs}, before, 'inverse_pair must restore prior state')\n"
         )
     if kind == "isolation":
-        obs = str(spec["observe_original"])
-        action = textwrap.indent(str(spec["action"]).strip(), "        ")
+        obs = str(spec["observe_original"]).strip()
+        action = _indent_block(spec["action"])
         return (
             f"    def test_{name}(self):\n{setup}\n"
             f"        before = {obs}\n{action}\n"
             f"        self.assertEqual({obs}, before, 'isolation violated: original state mutated')\n"
         )
     if kind == "determinism":
-        expr = str(spec["call"])
+        expr = str(spec["call"]).strip()
         return (
             f"    def test_{name}(self):\n{setup}\n"
             f"        first = {expr}\n        second = {expr}\n"
@@ -67,13 +78,13 @@ def _render_python_state_case(kind: str, name: str, setup: str, spec: dict) -> s
 
 
 def _render_python_case(kind: str, spec: dict, idx: int) -> str:
-    name = spec.get("name") or f"{kind}_{idx}"
-    setup = textwrap.indent(str(spec.get("setup") or "pass").strip(), "        ")
+    name = _safe_name(spec.get("name"), f"{kind}_{idx}")
+    setup = _indent_block(spec.get("setup"))
     if kind in ("inverse_pair", "isolation", "determinism"):
         return _render_python_state_case(kind, name, setup, spec)
     if kind == "self_op":
-        obs = str(spec["observe"])
-        action = textwrap.indent(str(spec["action"]).strip(), "        ")
+        obs = str(spec["observe"]).strip()
+        action = _indent_block(spec["action"])
         return (
             f"    def test_{name}(self):\n"
             f"{setup}\n"
@@ -83,9 +94,9 @@ def _render_python_case(kind: str, spec: dict, idx: int) -> str:
             f"        self.assertEqual(after, before, 'self_op must be a no-op')\n"
         )
     if kind == "empty_noop":
-        baseline = str(spec["baseline"])
-        action = textwrap.indent(str(spec["action"]).strip(), "        ")
-        obs = str(spec["observe"])
+        baseline = str(spec["baseline"]).strip()
+        action = _indent_block(spec["action"])
+        obs = str(spec["observe"]).strip()
         return (
             f"    def test_{name}(self):\n"
             f"{setup}\n"
@@ -94,9 +105,9 @@ def _render_python_case(kind: str, spec: dict, idx: int) -> str:
             f"        self.assertEqual({obs}, expected_empty, 'empty_noop must match observed empty baseline')\n"
         )
     if kind == "round_trip":
-        action = textwrap.indent(str(spec["action"]).strip(), "        ")
-        obs = str(spec["observe"])
-        check = str(spec["assert_expr"])
+        action = _indent_block(spec.get("action"))
+        obs = str(spec["observe"]).strip()
+        check = str(spec["assert_expr"]).strip()
         return (
             f"    def test_{name}(self):\n"
             f"{setup}\n"
@@ -105,16 +116,16 @@ def _render_python_case(kind: str, spec: dict, idx: int) -> str:
             f"        self.assertTrue({check}, f'round_trip invariant failed: {{actual!r}}')\n"
         )
     if kind == "boundary":
-        action = textwrap.indent(str(spec["action"]).strip(), "        ")
+        action = _indent_block(spec.get("action"))
         if spec.get("raises"):
             return (
                 f"    def test_{name}(self):\n"
                 f"{setup}\n"
-                f"        with self.assertRaises({spec['raises']}):\n"
-                f"{textwrap.indent(str(spec['action']).strip(), '            ')}\n"
+                f"        with self.assertRaises({str(spec['raises']).strip()}):\n"
+                f"{_indent_block(spec['action'], '            ')}\n"
             )
-        obs = str(spec["observe"])
-        expected = str(spec["expected"])
+        obs = str(spec["observe"]).strip()
+        expected = str(spec["expected"]).strip()
         return (
             f"    def test_{name}(self):\n"
             f"{setup}\n"

@@ -21,6 +21,7 @@ from .fileview import LAST_RESORT_FILES, FileView
 from .refbook import ref_toc
 from .reply_forms import JSON_CLOSING, JSON_RULE
 from .run_types import ACTIONS, RunConfig, StepView
+from .triage import micro_cot_notice
 from .sandbox import clip
 from .store import Store
 
@@ -140,6 +141,8 @@ class PromptBuilder:
             (len(steps), 800, 1, None),  # emergency trim for tight 16K contexts on dense code
             (len(steps), 800, 1, 1200),  # final overflow guard: dedupe/clip latest huge read_file instead of aborting
         ]
+        if self.cfg.micro_cot and (mc := micro_cot_notice(steps)):
+            notices = [*notices, mc]
         notice_text = ("# Notices from the harness\n" + "\n".join(f"- {n}" for n in notices) + "\n\n") if notices else ""
         for collapse, file_clip, max_files, latest_clip in attempts:
             history = f"# Steps so far\n{self.history(steps, collapse, latest_clip=latest_clip)}\n\n"

@@ -148,3 +148,68 @@ def progress_budget_extension(run, *, extra: int = 6) -> int:
         and len(getattr(entries[-1], "failing", ())) < len(getattr(entries[-2], "failing", ()))
     )
     return extra if (landed or shrinking) else 0
+
+
+_MICRO_COT_PROMPT = (
+    'MICRO-COT: Before choosing your next action, use the "note" field for a brief 3-4 sentence check '
+    "(<= 120 words): (1) exact root cause or invariant from what you just saw, "
+    "(2) edge cases, imports, or callers to check, (3) the exact minimal change you will make next."
+)
+_READ_ACTIONS = frozenset({"read_file", "read_part", "find_symbol", "grep", "list_dir", "read_ref"})
+_EDIT_ACTIONS = frozenset({"replace", "write_file", "append_file"})
+_FAIL_TOKENS = ("FAIL", "FAILED", "Error", "Traceback", "AssertionError", "LOOP:", "not found", "only files under", "UNDEFINED_NAME", "nothing changed")
+
+
+def micro_cot_notice(steps: Sequence[object]) -> str | None:
+    """Item #19: return a bounded inline-reasoning prompt only on high-leverage steps."""
+    if not steps:
+        return None
+    last = steps[-1]
+    action = getattr(last, "action", "") or ""
+    result = getattr(last, "result", "") or ""
+    if action == "run_tests" and any(tok in result for tok in ("FAIL", "FAILED", "Error", "Traceback", "AssertionError")):
+        return _MICRO_COT_PROMPT
+    if any(tok in result for tok in _FAIL_TOKENS):
+        return _MICRO_COT_PROMPT
+    reads = sum(1 for s in steps if (getattr(s, "action", "") or "") in _READ_ACTIONS)
+    edits = sum(1 for s in steps if (getattr(s, "action", "") or "") in _EDIT_ACTIONS)
+    if reads >= 2 and edits == 0:
+        return _MICRO_COT_PROMPT
+    return None
+
+
+def dead_ends_notice(rows: Sequence[object], end_reason: str, last_test: str = "") -> str:
+    """Build a compact deterministic Dead-Ends Ledger (<= 450 chars) from a failed attempt."""
+    if not rows:
+        return ""
+    edited: list[str] = []
+    traps: list[str] = []
+    fail_lines: list[str] = []
+    for r in rows:
+        act = (r.get("action") if isinstance(r, dict) else getattr(r, "action", "")) or ""
+        res = (r.get("result") if isinstance(r, dict) else getattr(r, "result", "")) or ""
+        if act in _EDIT_ACTIONS and res.startswith(("replaced in ", "wrote ", "appended ")):
+            tok = res.split()[2 if res.startswith("replaced in ") else 1].rstrip(".,:")
+            if tok not in edited:
+                edited.append(tok)
+        if "nothing changed" in res and "no-op resend" not in traps:
+            traps.append("no-op resend")
+        if "LOOP:" in res and "oscillating edit loop" not in traps:
+            traps.append("oscillating edit loop")
+        if "occurs 0 times" in res and "replace old-mismatch" not in traps:
+            traps.append("replace old-mismatch")
+        for ln in res.splitlines():
+            s = ln.strip()
+            if s.startswith(("- FAIL ", "- ERROR ", "FAIL:", "ERROR:")) and s not in fail_lines:
+                fail_lines.append(s[:140])
+    for ln in (last_test or "").splitlines():
+        s = ln.strip()
+        if s.startswith(("- FAIL ", "- ERROR ", "FAIL:", "ERROR:")) and s not in fail_lines:
+            fail_lines.append(s[:140])
+    parts = [f"Prior attempt ended `{end_reason}` after editing {', '.join(edited[:4]) or 'no files'}."]
+    if traps:
+        parts.append(f"Dead-end traps hit: {', '.join(traps)}.")
+    if fail_lines:
+        parts.append("Unresolved failures:\n" + "\n".join(fail_lines[-3:]))
+    parts.append("Do NOT repeat the failed approach above; address the failing test(s) directly.")
+    return "\n".join(parts)[:600]

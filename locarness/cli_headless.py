@@ -48,6 +48,7 @@ def add_parsers(sub) -> None:
     p.add_argument("--enable-find-symbol", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--no-minimap", action="store_true", help="disable minimap AST hook (default: enabled)")
     p.add_argument("--no-auto-split", action="store_true", help="disable automatic incremental splitting on blocked runs")
+    p.add_argument("--micro-cot", action="store_true", help="opt-in selective bounded inline reasoning on high-leverage steps (default: off)")
     p.add_argument("--no-escalate", action="store_true", help="disable automatic wave_escalation.md report on non-accepted exit")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
@@ -60,22 +61,31 @@ def _load_prompt(raw: str) -> str:
     return raw
 
 
-def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str]):
+def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str], primary: str = "headless", source_goal: str = ""):
     """Execute a proposed list of incremental sub-slices, recursing via `_recover_autosplit` on failure."""
     last = None
     for idx, sub in enumerate(subs, 1):
-        sub_accept = build_sub_accept_cmd(ws, sub["accept_cmd"], sub["write_roots"], sub["required_symbols"])
-        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary="headless", accept=sub_accept, budget=budget, author="user", hooks=hooks)
+        is_final = idx == len(subs)
+        sub_hooks = hooks if is_final else [h for h in hooks if h != "prove"]
+        base_accept = sub["accept_cmd"]
+        if not is_final and any(tok in base_accept for tok in ("unittest", "pytest")):
+            targets = " ".join(sub["write_roots"]) or "."
+            base_accept = f"python3 -m compileall -q {targets}"
+        sub_accept = build_sub_accept_cmd(ws, base_accept, sub["write_roots"], sub["required_symbols"], protected=list(rc.protected), source_goal=source_goal)
+        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary=primary, accept=sub_accept, budget=budget, author="user", hooks=sub_hooks)
         store.set_status(sid, "approved", note="autosplit sub-slice")
-        last = run_item(store, model, sid, ws, rc, project=ws)
+        sub_rc = RunConfig(**{**rc.__dict__, "accept_must_fail": False})
+        last = run_item(store, model, sid, ws, sub_rc, project=ws)
         if last.end_reason != "accepted":
-            last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks)
+            if not getattr(last, "files_changed", None):
+                return last
+            last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary)
         if last.end_reason != "accepted":
             return last
     return last
 
 
-def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str]):
+def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str], primary: str = "headless"):
     """Route blocked headless tasks via Triage Trinity: heal scope -> stop on missing ref -> autosplit."""
     rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
     tri = classify_failure(
@@ -87,7 +97,7 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
         new_rc, added = apply_scope_heal(ws, rc, sdef, rows)
         if not added:
             return out
-        sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary="headless", accept=sdef["accept_cmd"], budget=budget, author="user", hooks=hooks)
+        sid = store.add_item(f"{sdef['title']} (scope-healed)", sdef["goal"], primary=primary, accept=sdef["accept_cmd"], budget=budget, author="user", hooks=hooks)
         store.set_status(sid, "approved", note="scope-healed retry")
         out = run_item(store, model, sid, ws, new_rc, project=ws)
         if out.end_reason == "accepted":
@@ -102,7 +112,7 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
     if tri.action != "autosplit":
         return out
     subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
-    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks) if subs else out
+    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or "")) if subs else out
 
 
 def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str], list[str], RunConfig]:
@@ -118,6 +128,7 @@ def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str
         context_tokens=args.context, max_output_tokens=args.max_output,
         accept_must_fail=(args.accept.strip() != "true"), git=False,
         sandbox_local_exec=args.local_exec, enable_find_symbol=not getattr(args, "no_find_symbol", False), ref_roots=ref_roots,
+        micro_cot=getattr(args, "micro_cot", False), forbid_large_rewrite_lines=180, edits_before_test=2, noop_runs_checks=True, circles_to_escalate=3,
     )
     return roots, ref_roots, rc
 
@@ -129,7 +140,7 @@ def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Name
     if not getattr(args, "no_auto_split", False) and estimate_preflight_split(ws, prompt_text, roots, args.context)[0]:
         subs = propose_sub_slices(model, sdef, "pre-flight size/complexity split before Attempt 1", max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
         if subs:
-            return _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks)
+            return _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks, source_goal=prompt_text)
     iid = store.add_item("Headless task", prompt_text, primary="headless", accept=args.accept, budget=args.budget, author="user", hooks=hooks)
     store.set_status(iid, "approved", note="headless auto-approved")
     out = run_item(store, model, iid, ws, rc, project=ws)

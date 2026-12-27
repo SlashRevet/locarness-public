@@ -8,6 +8,7 @@ gated by new `required_symbols` so `ACCEPT-0` stays enforced. Zero overhead on p
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -48,19 +49,27 @@ def build_sub_accept_cmd(
     base_accept: str,
     write_roots: list[str],
     required_symbols: list[str],
+    protected: list[str] | tuple[str, ...] = (),
+    source_goal: str = "",
 ) -> str:
-    """Guard `base_accept` with non-empty new-file checks and `required_symbols` grep checks."""
+    """Guard `base_accept` with non-empty new-file checks and grounded `required_symbols` grep checks."""
+    tests_locked = any(p.strip("/").startswith("tests") for p in protected)
     guards: list[str] = [
         f'(test -s {r} || (echo "MISSING non-empty file: {r}" >&2; exit 1))'
         for r in write_roots if not (ws / r).exists()
     ]
     for sym in required_symbols:
         clean = sym.strip()
-        if clean:
-            guards.append(
-                f'(grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
-                f'--exclude-dir=build --exclude-dir=rom || (echo "MISSING required symbol: {clean}" >&2; exit 1))'
-            )
+        if not clean or (tests_locked and clean.lower().startswith("test_")):
+            continue
+        if source_goal:
+            code_ref = bool(re.search(rf'`{re.escape(clean)}`|{re.escape(clean)}\s*\(|\b(?:def|class)\s+{re.escape(clean)}\b', source_goal))
+            if clean not in source_goal or (clean.istitle() and clean.isalpha() and not code_ref):
+                continue
+        guards.append(
+            f'(grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
+            f'--exclude-dir=build --exclude-dir=rom || (echo "MISSING required symbol: {clean}" >&2; exit 1))'
+        )
     if not guards:
         return base_accept
     return " && ".join(guards) + f" && ({base_accept})"
@@ -95,23 +104,26 @@ def propose_sub_slices(
         f"- Failure summary: {(failure_summary or 'budget exhausted')[:600]}\n"
         f"{ref_block}\n"
         f"Split this ONE slice into 2 to {max_parts} tiny, incremental passes on the SAME files:\n"
-        "- Pass 1 creates a minimal compiling skeleton + first subset of behavior + strict assert() unit tests.\n"
-        "- Each later pass extends the existing files with the next subset + new unit tests while keeping earlier tests passing.\n"
+        "- Pass 1 implements and WIRES the first working vertical subset directly into the existing entrypoints in the allowed target files (NEVER invent standalone uncalled skeleton helper functions).\n"
+        "- Each later pass extends the existing wired code with the remaining subset while keeping earlier behavior working.\n"
         "- The final pass must satisfy ALL required final symbols.\n"
-        "- Give each pass 1-2 unique new `required_symbols` (e.g. a new test function name or target symbol) that do NOT exist before that pass.\n"
+        "- Give each pass 1-2 `required_symbols` that are real public/required names from the task goal (NEVER invent throwaway helper names or `test_*` symbols in protected `tests/`).\n"
         "- Keep each pass small (~40-80 lines of new code).\n"
         "- Only split work explicitly requested by the goal or reference manual; never invent extra features just to add more passes (2 passes is fine).\n"
-        "- In each pass's `goal`, note that new test files listed in `write_roots` may be edited to fix genuine test-input typos, binary/bitfield test inputs should use symbolic bit-shift expressions, and failed assertions should print actual vs expected values before aborting.\n"
+        "- Only mention test edits if a test path is explicitly in the allowed target files.\n"
     )
-    resp = model.complete(
-        [
-            {"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
-            {"role": "user", "content": prompt},
-        ],
-        schema=AUTOSPLIT_SCHEMA,
-        max_tokens=2048,
-    )
-    data = json.loads((resp.text or "").strip())
+    try:
+        resp = model.complete(
+            [
+                {"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
+                {"role": "user", "content": prompt},
+            ],
+            schema=AUTOSPLIT_SCHEMA,
+            max_tokens=2048,
+        )
+        data = json.loads((resp.text or "").strip())
+    except Exception:
+        return []
     raw = data.get("sub_slices") or []
     out: list[dict[str, Any]] = []
     items = raw[:max_parts]

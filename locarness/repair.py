@@ -86,14 +86,17 @@ def extract_assertion_diff(output: str) -> tuple[str, str]:
     return test_name, diff[:2000]
 
 
-def _resolve_touched_anchors(ws: Path, touched_files: list[str], explicit_anchors: list[str] | None) -> list[str]:
+def _resolve_touched_anchors(ws: Path, touched_files: list[str], explicit_anchors: list[str] | None, test_output: str = "") -> list[str]:
     if explicit_anchors:
         return [a.strip() for a in explicit_anchors if a.strip()]
-    idx = load_ast_anchors(ws) or index_workspace(ws)
+    idx = index_workspace(ws)
     anchors: list[str] = []
     for f in touched_files:
-        clean = f.strip().lstrip("./")
-        syms = [s["anchor"] for s in idx.get("symbols", []) if s["file"] == clean]
+        clean = f.strip().lstrip("./").rstrip("/")
+        prefix = f"{clean}/"
+        syms = [s["anchor"] for s in idx.get("symbols", []) if s["file"] == clean or ((ws / clean).is_dir() and s["file"].startswith(prefix))]
+        if syms and test_output:
+            syms.sort(key=lambda a: (0 if a.split(":")[1].split("#")[0] in test_output else 1))
         if syms:
             anchors.extend(syms[:12])
         else:
@@ -121,7 +124,7 @@ def capture_failure(ws: Path, *, slice_title: str, touched_files: list[str], ver
     fid = f"F-{len(records) + 1:03d}"
     capped = max(1, min(int(max_retries), MAX_REPAIR_RETRIES))
     failing_test, diff = extract_assertion_diff(test_output)
-    resolved_anchors = _resolve_touched_anchors(ws, touched_files, anchors)
+    resolved_anchors = _resolve_touched_anchors(ws, touched_files, anchors, test_output=test_output)
     violated = _violated_decisions(ws, touched_files, violated_decisions)
     edge = edge_case.strip() or failing_test or slice_title
     chash = contract_hash(verification_cmd, diff, edge, violated)
@@ -311,15 +314,10 @@ def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, ch
     real_err = extract_last_test_output(step_rows, failed_out.last_test or str(failed_out.report.get("summary") or failed_out.end_reason))
     snaps = extract_last_written_snapshots(step_rows, list(slice_def["write_roots"])) or snapshot_touched_files(ws, list(slice_def["write_roots"]))
     rec = capture_failure(
-        ws,
-        slice_title=slice_def["title"],
-        touched_files=list(slice_def["write_roots"]),
-        verification_cmd=slice_def["accept_cmd"],
-        test_output=real_err,
-        max_retries=max_retries,
+        ws, slice_title=slice_def["title"], touched_files=list(slice_def["write_roots"]),
+        verification_cmd=slice_def["accept_cmd"], test_output=real_err, max_retries=max_retries,
         model_info={"coder": chosen_coder, "context_tokens": getattr(rc, "context_tokens", None), "adapted": adapted},
-        original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""),
-        file_snapshots=snaps,
+        original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""), file_snapshots=snaps,
     )
     fid = rec["id"]
     last_out = failed_out
@@ -348,6 +346,9 @@ def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, ch
             promo = promote_regression(ws, fid, root_cause=f"Fixed in scoped repair attempt {attempt_no}")
             return {"repaired": True, "failure_id": fid, "outcome": last_out, "promotion": promo, "adapted": adapted}
     esc = escalate_fn(ws, fid)
+    from .escalation import try_local_self_rescue
+    if rescued := try_local_self_rescue(ws, store, model, repair_rc, slice_def, rec, esc, run_fn=run_fn, build_brief_fn=build_repair_brief, promote_fn=promote_regression, repair_hooks=repair_hooks, adapted=adapted):
+        return rescued
     return {"repaired": False, "failure_id": fid, "outcome": last_out, "escalation": esc, "adapted": adapted}
 
 
