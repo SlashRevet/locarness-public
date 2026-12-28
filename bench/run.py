@@ -56,6 +56,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--repair", action="store_true", help="Phase 2 opt-in: capture F-### on failure, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap")
     ap.add_argument("--auto-split", action=argparse.BooleanOptionalAction, default=defaults.auto_split,
                     help="full-power triage + scope_heal + incremental autosplit on non-accepted attempts (default: on; --no-auto-split to opt out)")
+    ap.add_argument("--split-first", action="store_true", help="start directly with incremental sub-slices before Attempt 1")
+    ap.add_argument("--pre-walk", action="store_true", help="run a 1-shot read-only 4-question codebase comprehension pass before Step 1")
+    ap.add_argument("--pre-walk-thinking", action="store_true", help="enable thinking mode ONLY for the 1-shot pre-walk pass (implies --pre-walk)")
+    ap.add_argument("--hints", default=defaults.hints, help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
     return ap
 
 
@@ -69,7 +73,9 @@ def bench_options(a: argparse.Namespace, overrides: dict) -> BenchOptions:
     return BenchOptions(budget=a.budget, hooks=[h for h in a.hooks.split(",") if h], role=a.role,
                         context_tokens=context, max_output_tokens=cap, run_overrides=overrides,
                         budget_per_goal=a.budget_per_goal, regression_proofs=a.regression_proofs,
-                        restarts=a.restarts, profiles=a.profiles, escalation=a.escalation, model_profile=a.model_profile, repair=a.repair, auto_split=a.auto_split)
+                        restarts=a.restarts, profiles=a.profiles, escalation=a.escalation, model_profile=a.model_profile,
+                        repair=a.repair, auto_split=a.auto_split, split_first=a.split_first,
+                        pre_walk=a.pre_walk or a.pre_walk_thinking, pre_walk_thinking=a.pre_walk_thinking, hints=a.hints)
 
 
 def model_profile_problem(a: argparse.Namespace) -> str | None:

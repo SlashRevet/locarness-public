@@ -42,6 +42,10 @@ class BenchOptions:
     escalation: str = "think_second"  # D-117: which endings restart and the later attempt's profile; default "think_second" (blocked or budget, then thinking) since 2026-10-12 (R-370: E15 10/10, E08 10/10); "same" = D-105's plain restart
     repair: bool = False  # Phase 2 opt-in: capture F-### on failed prove/accept, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap
     auto_split: bool = True  # full-power default: triage + scope_heal + incremental autosplit on non-accepted attempts (opt-out: --no-auto-split)
+    split_first: bool = False  # opt-in: start directly with incremental sub-slices before Attempt 1
+    pre_walk: bool = False  # opt-in: 1-shot read-only 4-question codebase comprehension pass before Step 1
+    pre_walk_thinking: bool = False  # opt-in: enable thinking ONLY for the 1-shot pre-walk call
+    hints: str = ""  # optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)
 
 
 def role_opening(key: str) -> str | None:
@@ -266,19 +270,37 @@ def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions,
             install_regression_proofs(project, item, ws)
     store = Store(work / "store.db")
     store.add_domain(item.domain, item.domain, kind="code")
+    from locarness.hints import load_task_hints
+    from locarness.workspace import snapshot_workspace
+    snap = snapshot_workspace(ws)
     req_text = f"{item.request}\n\n## Prior Attempt Dead Ends (do not repeat)\n{dead_ends}" if dead_ends else item.request
-    pid = store.add_item(item.title, req_text, primary=item.domain, accept=TEST_CMD, budget=budget,
-                         author="user", hooks=opts.hooks)
-    store.set_status(pid, "approved")
+    if ext_hints := load_task_hints(ws, opts.hints):
+        req_text = req_text.rstrip() + "\n\n## External Hints\n" + "\n".join(f"- {h}" for h in ext_hints)
     t0 = time.monotonic()
     refused = ""
     try:
         rc = run_config(project, item, role_opening(opts.role), opts)
-        outcome = run_item(store, model, pid, ws, rc)
-        if outcome.end_reason != "accepted" and opts.auto_split:
-            from locarness.cli_headless import _recover_autosplit
-            sdef = {"title": item.title, "goal": item.request, "write_roots": list(rc.write_roots), "required_symbols": [], "accept_cmd": TEST_CMD}
-            outcome = _recover_autosplit(store, model, ws, rc, sdef, outcome, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain)
+        brief = ""
+        if opts.pre_walk or opts.pre_walk_thinking:
+            from locarness.prewalk import run_prewalk
+            brief = run_prewalk(model, ws, req_text, list(rc.write_roots), show_roots=list(rc.show_roots or []), thinking=opts.pre_walk_thinking)
+            if brief:
+                req_text = req_text.rstrip() + "\n\n## Codebase Pre-Walk\n" + brief
+        sdef = {"title": item.title, "goal": req_text, "write_roots": list(rc.write_roots), "required_symbols": [], "accept_cmd": TEST_CMD}
+        if opts.split_first:
+            from locarness.autosplit import propose_sub_slices
+            from locarness.cli_headless import _run_sub_slices
+            subs = propose_sub_slices(model, sdef, "incremental split before Attempt 1", max_parts=4, ws=ws, prewalk_brief=brief)
+            outcome = _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain, source_goal=item.request) if subs else None
+        else:
+            outcome = None
+        if outcome is None:
+            pid = store.add_item(item.title, req_text, primary=item.domain, accept=TEST_CMD, budget=budget, author="user", hooks=opts.hooks)
+            store.set_status(pid, "approved")
+            outcome = run_item(store, model, pid, ws, rc)
+            if outcome.end_reason != "accepted" and opts.auto_split:
+                from locarness.cli_headless import _recover_autosplit
+                outcome = _recover_autosplit(store, model, ws, rc, sdef, outcome, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain, snap=snap, prewalk_brief=brief)
     except RunRefused as e:
         outcome = None
         refused = str(e)

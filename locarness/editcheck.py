@@ -15,13 +15,20 @@ import posixpath
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
+from .hints import (
+    ANCHORED_REGEX,
+    DROPPED_CODE,
+    VARARG_SIG_CHANGE,
+    anchored_regex_match as _anchored_regex_match,
+    dropped_code as _dropped_code,
+    run_pluggable_hints,
+    vararg_sig_changed as _vararg_sig_changed,
+)
 from .run_types import EDITS
 
 SYNTAX = "EDIT-SYNTAX"
 MISSING_METHOD = "EDIT-MISSING-METHOD"
 UNDEFINED_NAME = "EDIT-UNDEFINED-NAME"
-VARARG_SIG_CHANGE = "EDIT-VARARG-SIG"
-DROPPED_CODE = "EDIT-DROPPED-CODE"
 LANDED = ("replaced in ", "wrote ", "appended ")  # the result lines of an edit that was applied
 
 
@@ -42,12 +49,26 @@ def syntax_error(source: str, path: str) -> Finding | None:
         return Finding(SYNTAX, f"{path} would not parse: {e.msg} at line {e.lineno}, column {e.offset}: {text}")
 
 
+def _top_level_name_error(before: str | None, after: str, path: str) -> Finding | None:
+    new = ast.parse(after)
+    mod_def = set(dir(builtins)) | {"__name__", "__file__", "__all__", "__doc__", "__package__", "__annotations__"} | ({n for n, _ in _undef_in(before)} if before else set())
+    for stmt in new.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            mod_def.add(stmt.name)
+        elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
+            mod_def.update(a.asname or a.name.split(".")[0] for a in stmt.names)
+        else:
+            mod_def.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+            if bad := next((n for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in mod_def), None):
+                return Finding(SYNTAX, f"{path}:{bad.lineno} uses undefined `{bad.id}` at module top level (would raise NameError on import; use `replace` inside a function)")
+    return None
+
+
 def refusal(before: str | None, after: str, path: str) -> Finding | None:
-    """R-090: an edit that would leave a parsing Python file unparseable is not applied. A file that already failed to
-    parse takes any edit, since the model may be repairing it."""
+    """R-090: refuse edits that leave a parsing Python file unparseable or with a new import-time NameError."""
     if not path.endswith(".py") or (before is not None and syntax_error(before, path)):
         return None
-    return syntax_error(after, path)
+    return syntax_error(after, path) or _top_level_name_error(before, after, path)
 
 
 def _leading_ws(line: str) -> str:
@@ -299,94 +320,22 @@ def undefined_names(before: str | None, after: str, path: str) -> list[Finding]:
     return [Finding(UNDEFINED_NAME, f"{path}:{ln} uses `{name}` which is not defined or imported in this file") for name, ln in fresh]
 
 
-def _vararg_sigs(tree: ast.Module) -> dict[str, tuple[list[str], str]]:
-    return {
-        n.name: ([a.arg for a in n.args.args], n.args.vararg.arg)
-        for n in tree.body
-        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.args.vararg is not None
-    }
-
-
 def vararg_sig_changed(before: str | None, after: str, path: str) -> list[Finding]:
-    """Warn when a `*vararg` function gains a leading positional param or a call leaves `*vararg` empty / puts it last."""
-    if not path.endswith(".py"):
-        return []
-    try:
-        new = ast.parse(after)
-        old = ast.parse(before) if before else None
-    except SyntaxError:
-        return []
-    old_sigs = _vararg_sigs(old) if old else {}
-    new_sigs = _vararg_sigs(new)
-    out: list[Finding] = []
-    for name, (nargs, nv) in new_sigs.items():
-        if not nargs:
-            continue
-        calls = [c for c in ast.walk(new) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == name]
-        if not calls:
-            continue
-        oargs, ov = old_sigs.get(name, (nargs, nv))
-        if len(nargs) > len(oargs):
-            lns = ", ".join(str(c.lineno) for c in calls[:6])
-            osig = ", ".join(oargs + [f"*{ov}"])
-            nsig = ", ".join(nargs + [f"*{nv}"])
-            out.append(Finding(VARARG_SIG_CHANGE, f"{path}: `{name}` signature changed from ({osig}) to ({nsig}) — update call sites at lines {lns} to pass `{nargs[0]}` as the 1st argument (or make `{nargs[0]}` keyword-only after `*{nv}`)."))
-            continue
-        p0 = nargs[0]
-        bad = [
-            c.lineno for c in calls
-            if not any(isinstance(a, ast.Starred) for a in c.args) and (
-                len(c.args) <= len(nargs)
-                or (len(c.args) > len(nargs) and ((isinstance(c.args[-1], ast.Name) and c.args[-1].id == p0) or (isinstance(c.args[-1], ast.Attribute) and c.args[-1].attr == p0)))
-            )
-        ]
-        if bad:
-            lns = ", ".join(str(ln) for ln in bad[:6])
-            nsig = ", ".join(nargs + [f"*{nv}"])
-            out.append(Finding(VARARG_SIG_CHANGE, f"{path}: call to `{name}({nsig})` at line(s) {lns} has `{p0}` missing or in the wrong slot (leaving `*{nv}` empty or passing `{p0}` last)."))
-    return out
+    return _vararg_sig_changed(before, after, path, Finding)
 
 
-def _isinstance_types(node: ast.AST) -> set[str]:
-    types: set[str] = set()
-    for c in ast.walk(node):
-        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "isinstance" and len(c.args) >= 2:
-            arg = c.args[1]
-            elts = arg.elts if isinstance(arg, ast.Tuple) else [arg]
-            for e in elts:
-                if isinstance(e, ast.Name):
-                    types.add(e.id)
-                elif isinstance(e, ast.Attribute):
-                    types.add(e.attr)
-    return types
+def anchored_regex_match(after: str, path: str) -> list[Finding]:
+    return _anchored_regex_match(after, path, Finding)
 
 
 def dropped_code(before: str | None, after: str, path: str) -> list[Finding]:
-    """Non-blocking warning when an edit drops existing top-level defs/classes or `isinstance` branches in a function."""
-    if before is None or not path.endswith(".py"):
-        return []
-    try:
-        old, new = ast.parse(before), ast.parse(after)
-    except SyntaxError:
-        return []
-    out: list[Finding] = []
-    old_top = {n.name: n for n in old.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-    new_top = {n.name: n for n in new.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
-    gone_defs = sorted(k for k in old_top if k not in new_top and not k.startswith("_"))
-    if gone_defs:
-        out.append(Finding(DROPPED_CODE, f"{path}: edit removed previously existing definition(s): {', '.join(gone_defs[:6])} — restore them unless intentionally deleted (prefer surgical `replace` over full-file `write_file`)."))
-    for name, ofn in old_top.items():
-        if name in new_top and isinstance(ofn, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            lost = sorted(_isinstance_types(ofn) - _isinstance_types(new_top[name]))
-            if lost:
-                out.append(Finding(DROPPED_CODE, f"{path}: `{name}` dropped previously handled `isinstance` branch(es): {', '.join(lost[:6])} — restore them unless intentionally removed."))
-    return out[:2]
+    return _dropped_code(before, after, path, Finding)
 
 
-def edit_hints(before: str | None, after: str, path: str) -> list[Finding]:
-    """All post-edit non-blocking AST hints (removed methods still called + undefined names + vararg sig drift + dropped code)."""
-    return missing_methods(before, after, path) + undefined_names(before, after, path) + vararg_sig_changed(before, after, path) + dropped_code(before, after, path)
+def edit_hints(before: str | None, after: str, path: str, *, ws=None) -> list[Finding]:
+    """All post-edit non-blocking AST & external `.locarness/hints.toml` hints."""
+    return missing_methods(before, after, path) + undefined_names(before, after, path) + run_pluggable_hints(before, after, path, Finding, ws=ws)
 
 
-__all__ = ["DROPPED_CODE", "LANDED", "MISSING_METHOD", "SYNTAX", "UNDEFINED_NAME", "VARARG_SIG_CHANGE", "FileStates", "Finding", "Replay",
-           "apply_edit", "dropped_code", "edit_hints", "missing_methods", "refusal", "replay_edits", "syntax_error", "undefined_names", "vararg_sig_changed"]
+__all__ = ["ANCHORED_REGEX", "DROPPED_CODE", "LANDED", "MISSING_METHOD", "SYNTAX", "UNDEFINED_NAME", "VARARG_SIG_CHANGE", "FileStates", "Finding",
+           "Replay", "anchored_regex_match", "apply_edit", "dropped_code", "edit_hints", "missing_methods", "refusal", "replay_edits", "syntax_error", "undefined_names", "vararg_sig_changed"]

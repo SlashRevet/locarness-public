@@ -12,9 +12,11 @@ model reaches its hard repair retry cap:
 from __future__ import annotations
 
 from pathlib import Path
+import shlex
 
 from .ast_index import slice_ast_context
 from .repair import load_failures, save_failures
+from .sandbox import run_in_sandbox
 from .slice_decisions import query_decisions
 
 ESCALATIONS_DIR = ".locarness/escalations"
@@ -105,6 +107,50 @@ def _fallback_source_blocks(ws: Path, record: dict, max_chars: int) -> str:
     return "\n\n".join(blocks)
 
 
+_LOCALS_PROBE = """
+import sys, traceback, unittest
+suite = unittest.defaultTestLoader.discover(sys.argv[1], top_level_dir='.')
+class _R(unittest.TestResult):
+    def __init__(self):
+        super().__init__()
+        self.items = []
+    def _cap(self, test, err):
+        if len(self.items) >= 2:
+            return
+        te = traceback.TracebackException(*err, capture_locals=True)
+        ws_frames = [f for f in te.stack if '/unittest/' not in f.filename and '/importlib/' not in f.filename]
+        fr = ws_frames[-1] if ws_frames else (te.stack[-1] if te.stack else None)
+        if not fr:
+            return
+        locs = ', '.join(f'{k}={v[:60]}' for k, v in list((fr.locals or {}).items())[:8] if not k.startswith('__'))
+        etype = getattr(te, 'exc_type_str', None) or getattr(te.exc_type, '__name__', 'Error')
+        self.items.append(f'- {test.id()}: {fr.filename}:{fr.lineno} ({etype}: {te})\\n  locals: {locs}')
+    def addError(self, test, err): self._cap(test, err)
+    def addFailure(self, test, err): self._cap(test, err)
+r = _R(); suite.run(r)
+print('\\n'.join(r.items))
+""".strip()
+
+
+def _capture_crash_locals(ws: Path, verify_cmd: str) -> str:
+    """Run a 1-shot read-only unittest locals probe to expose exact runtime variable values at failing lines."""
+    if "unittest" not in (verify_cmd or ""):
+        return ""
+    parts = verify_cmd.split()
+    primary = parts[parts.index("-s") + 1] if "-s" in parts and parts.index("-s") + 1 < len(parts) else "tests"
+    for tdir in dict.fromkeys([primary, "tests_proof", "tests_regress"]):
+        if not (ws / tdir).is_dir():
+            continue
+        try:
+            res = run_in_sandbox(f"python3 -c {shlex.quote(_LOCALS_PROBE)} {shlex.quote(tdir)}", ws, timeout=15)
+            lines = [ln for ln in (res.output or "").splitlines() if ln.startswith(("- ", "  locals: "))]
+            if lines:
+                return "\n".join(lines)[:1500]
+        except Exception:
+            continue
+    return ""
+
+
 def _render_source_section(ws: Path, record: dict, ctx: dict, max_ast_chars: int) -> str:
     failing_snaps = _fallback_source_blocks(ws, record, min(max_ast_chars, 5000))
     extra = [s for s in ctx["snippets"] if f"### `{s['anchor'].split(':')[1]}`" not in failing_snaps]
@@ -125,6 +171,9 @@ def render_escalation_md(ws: Path, record: dict, *, max_ast_chars: int = 10000) 
     allowed_roots = ", ".join(f"`{f}`" for f in record.get("touched_files", [])) or "`(see anchors)`"
     orig_goal = (record.get("original_goal") or "").strip()
     goal_section = f"\n- **Original slice specification:**\n```\n{orig_goal[:14000]}\n```\n" if orig_goal else ""
+
+    crash_locals = _capture_crash_locals(ws, str(record.get("verification_cmd") or ""))
+    locals_block = f"\n- **Runtime Crash Locals (live sandbox probe):**\n```\n{crash_locals}\n```\n" if crash_locals else ""
 
     return f"""# Cloud Escalation Bundle — {fid}
 
@@ -162,7 +211,7 @@ _Only the target functions/structs under the active AST anchors (or the latest l
 ```
 {_latest_error(record)}
 ```
-
+{locals_block}
 ## 6. Strict Output Format Instruction
 Reply **ONLY** with one of the following (no extra prose, and **do NOT** return a generic policy checklist):
 1. A **unified diff** (` ```diff `) modifying ONLY the allowed write roots / active AST anchors above so the immutable verification gate passes, **OR**
@@ -191,6 +240,19 @@ def write_escalation_bundle(ws: Path, failure_id: str, *, max_ast_chars: int = 1
     return {"ok": True, "failure_id": fid, "bundle_path": str(out_path), "relative_path": rec["escalation_bundle"], "bytes": len(md)}
 
 
+def _reorder_for_self_rescue(raw: str) -> str:
+    """D-106 ordering for Self-Rescue: current failure & crash locals FIRST, then task & source, old attempts LAST."""
+    body = raw.split("\n## 6.", 1)[0]
+    if "\n## 5." not in body or "\n## 3." not in body:
+        return body
+    head, rest5 = body.split("\n## 5.", 1)
+    sec5 = "## 5." + rest5
+    if "\n## 4." in head:
+        before4, sec4_body = head.split("\n## 4.", 1)
+        return f"{sec5}\n\n{before4}\n\n## 4.{sec4_body}"
+    return f"{sec5}\n\n{head}"
+
+
 def local_self_rescue_diagnosis(model, esc: dict | None, *, max_chars: int = 24000) -> str:
     """A7 Local Self-Rescue (No-Think): 1 fresh diagnostic call on `escalation_F-###.md` for root cause."""
     if not esc or not hasattr(model, "complete"):
@@ -198,7 +260,7 @@ def local_self_rescue_diagnosis(model, esc: dict | None, *, max_chars: int = 240
     bpath = Path(str(esc.get("bundle_path") or ""))
     if not bpath.is_file():
         return ""
-    raw = bpath.read_text(encoding="utf-8", errors="replace").split("\n## 6.", 1)[0]
+    raw = _reorder_for_self_rescue(bpath.read_text(encoding="utf-8", errors="replace"))
     half = max_chars // 2
     report = raw if len(raw) <= max_chars else raw[:half] + "\n... [middle truncated] ...\n" + raw[-half:]
     sys_msg = (
@@ -229,5 +291,10 @@ def try_local_self_rescue(ws: Path, store, model, repair_rc, slice_def: dict, re
     out = run_fn(store, model, sid, ws, repair_rc, project=ws)
     if out.end_reason != "accepted":
         return None
+    recs = load_failures(ws)
+    for r in recs:
+        if r["id"] == fid:
+            r["status"] = "repaired"
+    save_failures(ws, recs)
     promo = promote_fn(ws, fid, root_cause=f"Fixed in local self-rescue: {diag[:120]}")
     return {"repaired": True, "self_rescued": True, "failure_id": fid, "outcome": out, "promotion": promo, "adapted": adapted}

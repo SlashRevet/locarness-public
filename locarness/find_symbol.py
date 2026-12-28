@@ -21,6 +21,10 @@ _SKIP_DIRS = {".git", ".locarness", "build", "__pycache__", "node_modules", ".ve
 
 def _match_symbols(symbols: list[dict], query: str) -> list[dict]:
     q = query.strip()
+    cid_q = q.strip("[]").lower()
+    by_cid = [s for s in symbols if s.get("cid") == cid_q or any(f"[{cid_q}]" in c for c in (s.get("connections") or ()))]
+    if by_cid and len(cid_q) == 3 and all(ch in "0123456789abcdef" for ch in cid_q):
+        return by_cid[:10]
     exact = [s for s in symbols if s["name"] == q or s["name"].split(".")[-1] == q]
     if exact:
         return exact
@@ -30,7 +34,8 @@ def _match_symbols(symbols: list[dict], query: str) -> list[dict]:
 
 def _format_hit(sym: dict, callers_map: dict[str, list[str]]) -> str:
     loc = f"{sym['file']}:L{sym['start_line']}-L{sym['end_line']}"
-    lines = [f"- {loc} ({sym['kind']}): {sym['signature']}"]
+    cid = f" [{sym['cid']}]" if sym.get("cid") else ""
+    lines = [f"- {loc}{cid} ({sym['kind']}): {sym['signature']}"]
     callees = sym.get("calls") or []
     callers = callers_map.get(sym["anchor"]) or []
     if callees:
@@ -38,6 +43,8 @@ def _format_hit(sym: dict, callers_map: dict[str, list[str]]) -> str:
     if callers:
         short = [c.split(":", 2)[-1] if ":" in c else c for c in callers[:8]]
         lines.append("  callers: " + ", ".join(short))
+    if conns := sym.get("connections"):
+        lines.append("  connections: " + ", ".join(c.removeprefix("sym:") for c in conns[:6]))
     return "\n".join(lines)
 
 

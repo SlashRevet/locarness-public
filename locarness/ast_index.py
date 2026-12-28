@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import zlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,10 +56,22 @@ def _py_calls(node: ast.AST) -> tuple[str, ...]:
             continue
         fn = child.func
         name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
-        if name and name not in seen and name not in _SKIP_CALLS:
+        if name == "isinstance" and len(child.args) >= 2:
+            arg = child.args[1]
+            for e in (arg.elts if isinstance(arg, ast.Tuple) else [arg]):
+                tname = e.id if isinstance(e, ast.Name) else (e.attr if isinstance(e, ast.Attribute) else "")
+                if tname and tname not in seen and tname not in _SKIP_CALLS:
+                    seen.add(tname)
+                    names.append(tname)
+        elif name and name not in seen and name not in _SKIP_CALLS:
             seen.add(name)
             names.append(name)
     return tuple(names[:30])
+
+
+def anchor_cid(anchor: str) -> str:
+    """Deterministic 3-hex connection ID for an AST anchor (Backlog #22)."""
+    return f"{zlib.crc32(anchor.encode('utf-8')) % 4096:03x}"
 
 
 def _py_sig(node: ast.FunctionDef | ast.AsyncFunctionDef, name: str) -> str:
@@ -179,14 +192,23 @@ def index_workspace(ws: Path, roots: list[str] | None = None, *, god_line_thresh
             oversized.append({"file": rel, "lines": line_count, "symbols": [f"{s.name} (L{s.start_line}-L{s.end_line})" for s in syms[:30]]})
 
     callers: dict[str, list[str]] = {}
+    callees_map: dict[str, list[str]] = {}
     for s in symbols:
         src_anchor = s["anchor"]
+        s["cid"] = anchor_cid(src_anchor)
         for callee in s["calls"]:
             for target_anchor in name_to_anchors.get(callee, ()):
                 if target_anchor != src_anchor:
                     callers.setdefault(target_anchor, [])
                     if src_anchor not in callers[target_anchor]:
                         callers[target_anchor].append(src_anchor)
+                    callees_map.setdefault(src_anchor, [])
+                    if target_anchor not in callees_map[src_anchor]:
+                        callees_map[src_anchor].append(target_anchor)
+    for s in symbols:
+        a = s["anchor"]
+        peers = list(dict.fromkeys(callers.get(a, []) + callees_map.get(a, [])))
+        s["connections"] = [f"{p} [{anchor_cid(p)}]" for p in peers[:10]]
 
     return {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -195,8 +217,24 @@ def index_workspace(ws: Path, roots: list[str] | None = None, *, god_line_thresh
         "files": files_meta,
         "symbols": symbols,
         "callers": callers,
+        "callees": callees_map,
         "oversized_files": oversized,
     }
+
+
+def connection_map_lines(ws: Path, roots: list[str], focus_names: list[str] | None = None, *, limit: int = 6) -> list[str]:
+    """Compact #22 Anchor Connection Graph lines for `minimap` before step 1 (zero-LLM, bounded)."""
+    idx = index_workspace(ws, roots=roots)
+    syms = [s for s in idx["symbols"] if s.get("connections")]
+    if not syms:
+        return []
+    focus = {n.lower() for n in (focus_names or ())}
+    syms.sort(key=lambda s: (0 if s["name"].split(".")[-1].lower() in focus else 1, -len(s["connections"]), s["anchor"]))
+    lines: list[str] = []
+    for s in syms[:limit]:
+        short_peers = ", ".join(p.removeprefix("sym:") for p in s["connections"][:5])
+        lines.append(f"- {s['file']}:{s['name']} [{s['cid']}] <-> {short_peers}")
+    return lines
 
 
 def init_ast_anchors(ws: Path, roots: list[str] | None = None, *, god_line_threshold: int = DEFAULT_GOD_LINE_THRESHOLD) -> dict:

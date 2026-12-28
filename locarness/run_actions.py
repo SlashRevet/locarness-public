@@ -197,7 +197,7 @@ class RunActions:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(after, encoding="utf-8")
         self.view.on_write(rel, before)  # D-096: the view knows the run's own edits and their text before
-        found = edit_hints(before, after, rel)
+        found = edit_hints(before, after, rel, ws=self.ws)
         for f in found:
             self._count(step_id, f)
         return result + "".join("\n" + f.text for f in found) + self._after_edit(step_id), self._loop4()

@@ -298,6 +298,9 @@ def _run_slice_loop(
                 goal_text += "\n\nKept contracts (outside your write_roots — do NOT change):\n" + "\n".join(s["kept_contracts"])
             if gov := governing_decisions_for_files(ws, list(s["write_roots"])):
                 goal_text += "\n\nGoverning decisions for these files (obey unless superseded):\n" + "\n".join(f"- {g}" for g in gov)
+            from .hints import load_task_hints
+            if ext_hints := load_task_hints(ws):
+                goal_text += "\n\n## External Hints\n" + "\n".join(f"- {h}" for h in ext_hints)
             item_id = store.add_item(s["title"], goal_text, primary="slice", accept=s["accept_cmd"], budget=cfg.budget, author="user", hooks=["minimap"])
             store.set_status(item_id, "approved", note=f"approved via slice-mcp ({chosen})")
             base_rc = cfg.run_config()

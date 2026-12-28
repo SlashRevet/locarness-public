@@ -44,6 +44,19 @@ def should_autosplit(end_reason: str, *, depth: int = 0, max_depth: int = DEFAUL
     return depth < max_depth and end_reason in ("budget", "blocked", "error")
 
 
+_DEFERRED_RE = re.compile(
+    r"\b(?:only matters later|matters later|later,\s*for|for a later|out of scope|not in this|not yet|future task|deferred)\b",
+    re.IGNORECASE,
+)
+
+
+def _symbol_only_deferred(sym: str, source_goal: str) -> bool:
+    """True when `sym` only appears inside clauses explicitly marked as deferred/future/out-of-scope."""
+    pat = re.compile(rf"\b{re.escape(sym)}\b")
+    hits = [c for c in re.split(r"[;\n]+|\.\s+", source_goal) if pat.search(c)]
+    return bool(hits) and all(_DEFERRED_RE.search(c) for c in hits)
+
+
 def build_sub_accept_cmd(
     ws: Path,
     base_accept: str,
@@ -64,7 +77,7 @@ def build_sub_accept_cmd(
             continue
         if source_goal:
             code_ref = bool(re.search(rf'`{re.escape(clean)}`|{re.escape(clean)}\s*\(|\b(?:def|class)\s+{re.escape(clean)}\b', source_goal))
-            if clean not in source_goal or (clean.istitle() and clean.isalpha() and not code_ref):
+            if clean not in source_goal or (clean.istitle() and clean.isalpha() and not code_ref) or _symbol_only_deferred(clean, source_goal):
                 continue
         guards.append(
             f'(grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
@@ -86,47 +99,61 @@ def intermediate_accept_cmd(base_accept: str, final_gate: str = "") -> str:
     return base_accept
 
 
+def _workspace_outline(ws: Path | None, roots: list[str]) -> str:
+    """Compact deterministic file + top-level symbol listing for `write_roots` (so autosplit sees real files)."""
+    if ws is None:
+        return ""
+    from .contracts import public_signatures
+    from .workspace import files_under, read_text
+    lines: list[str] = []
+    for p in sorted(files_under(ws, roots))[:20]:
+        rel = p.relative_to(ws).as_posix()
+        src = read_text(p) or ""
+        syms = [s.name for s in public_signatures(src).values() if s.kind in ("class", "function")][:8] if p.suffix == ".py" else []
+        sym_txt = f" — {', '.join(syms)}" if syms else ""
+        lines.append(f"  - {rel} ({len(src.splitlines())}L){sym_txt}")
+    return "\n".join(lines)
+
+
 def propose_sub_slices(
-    model: Any, slice_def: dict[str, Any], failure_summary: str = "", *, max_parts: int = 4, ref_toc_text: str = "", final_gate: str = "",
+    model: Any, slice_def: dict[str, Any], failure_summary: str = "", *, max_parts: int = 4, ref_toc_text: str = "", final_gate: str = "", ws: Path | None = None, prewalk_brief: str = "",
 ) -> list[dict[str, Any]]:
     """Ask `model` (1-shot JSON) to split a blocked slice into 2..`max_parts` incremental passes."""
     title, goal = str(slice_def.get("title") or ""), str(slice_def.get("goal") or "")
     roots, base_accept = list(slice_def.get("write_roots") or []), str(slice_def.get("accept_cmd") or "")
     req_syms = list(slice_def.get("required_symbols") or [])
 
+    outline = _workspace_outline(ws, roots)
+    files_block = f"- Target files & symbols:\n{outline}\n" if outline else f"- Files: {roots}\n"
+    pw_block = f"\n## Codebase Pre-Walk\n{prewalk_brief.strip()}\n" if prewalk_brief.strip() else ""
     ref_block = f"\n{ref_toc_text}\nUse the exact section names/terminology from the reference manuals above; do NOT invent bit positions or format names.\n" if ref_toc_text else ""
     prompt = (
-        f"The following slice blocked before finishing:\n"
+        f"Split the following task into incremental passes:\n"
         f"- Title: {title}\n"
         f"- Goal: {goal}\n"
-        f"- Files: {roots}\n"
+        f"{files_block}"
         f"- Required final symbols: {req_syms}\n"
-        f"- Failure summary: {(failure_summary or 'budget exhausted')[:600]}\n"
-        f"{ref_block}\n"
-        f"Split this ONE slice into 2 to {max_parts} tiny, incremental passes on the SAME files:\n"
-        "- Pass 1 implements and WIRES the first working vertical subset directly into the existing entrypoints in the allowed target files (NEVER invent standalone uncalled skeleton helper functions).\n"
-        "- Each later pass extends the existing wired code with the remaining subset while keeping earlier behavior working.\n"
-        "- The final pass must satisfy ALL required final symbols.\n"
-        "- Give each pass 1-2 `required_symbols` that are real public/required names from the task goal (NEVER invent throwaway helper names or `test_*` symbols in protected `tests/`).\n"
-        "- Keep each pass small (~40-80 lines of new code).\n"
-        "- Only split work explicitly requested by the goal or reference manual; never invent extra features just to add more passes (2 passes is fine).\n"
-        "- Only mention test edits if a test path is explicitly in the allowed target files.\n"
+        f"- Context: {(failure_summary or 'budget exhausted')[:600]}\n"
+        f"{pw_block}{ref_block}\n"
+        f"Split this ONE task into 2 to {max_parts} tiny, incremental passes:\n"
+        "- Assign 1-2 concrete files per pass from the target list above; when a task spans 3+ files (e.g. AST/tokenizer, parser, evaluator), use 3 passes instead of cramming 3+ files into Pass 2.\n"
+        "- Pass 1 implements and WIRES the first working vertical subset directly into existing entrypoints (NEVER invent standalone uncalled helpers).\n"
+        "- Each later pass extends the wired code; across ALL passes combined, cover EVERY requirement in the goal (never drop evaluator, comparison, or consumer requirements).\n"
+        "- Give each pass 1-2 `required_symbols` that are real public/required names from the task goal (NEVER invent throwaway names or `test_*` symbols in protected `tests/`).\n"
+        "- NEVER create a pass for work the goal marks as deferred, future, or out-of-scope (e.g. 'only matters later', 'for a later task').\n"
+        "- Keep each pass small (~40-80 lines of new code); only mention test edits if a test path is in the target files.\n"
     )
     try:
         resp = model.complete(
-            [
-                {"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
-                {"role": "user", "content": prompt},
-            ],
-            schema=AUTOSPLIT_SCHEMA,
-            max_tokens=2048,
+            [{"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
+             {"role": "user", "content": prompt}],
+            schema=AUTOSPLIT_SCHEMA, max_tokens=2048,
         )
         data = json.loads((resp.text or "").strip())
     except Exception:
         return []
-    raw = data.get("sub_slices") or []
+    items = (data.get("sub_slices") or [])[:max_parts]
     out: list[dict[str, Any]] = []
-    items = raw[:max_parts]
     for idx, item in enumerate(items, 1):
         sub_title = str(item.get("title") or f"{title} (Part {idx})").strip()
         sub_goal = str(item.get("goal") or "").strip()

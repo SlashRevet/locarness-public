@@ -99,14 +99,30 @@ Using `Qwen3.5-9B Q8_0` (local RTX 5080, LM Studio, `32K` ctx, **pure No-Think d
 | **Card A8 (`core4-r10`)** | `f8c43d9` | 8/9 (0) | 5/6 (0) | 7/8 (0) | 8/10 (1) | 3 / 4 | 0 / 4 | 28 / 33 (84.8%) | **0** (1 total) | 28.9m |
 | **Card A8-Val (`core4-r11`)** | **`f8c43d9`** | 7/9 (0) | **6/6** (0) | **8/8** (0) | **10/10** (0) | **4 / 4 (100%)** | **3 / 4** | **31 / 33 (93.9%)** | **0** (0 total) | 39.7m |
 | **Card A9-Full (`core4-r12`)** | **`c6a74ab`** | 6/9 (0) | **6/6** (0) | **8/8** (0) | 5/10 (27) | 2 / 4 | **2 / 4** | 25 / 33 (75.8%) | **0** (27 total) | 35.6m |
-| **3-Run Avg (`r10–r12`)** | **`f8c43d9→c6a74ab`** | — | — | — | — | **3.0 / 4 (75.0%)** | 1.7 / 4 | **28.0 / 33 (84.8%)** | **0 / 9 accepted** | 34.7m |
+| **Crash-Locals (`core4-r13`)** | **`85e4a62`** | **9/9** (0) | **6/6** (0) | **8/8** (0) | 8/10 (7) | 3 / 4 | **3 / 4** | **31 / 33 (93.9%)** | **0** (7 total) | 35.1m |
+| **Post-Fix (`core4-r14b–r17`)** | `7b40a85→a9896ca` | 6–9/9 | **6/6** (4/4) | 7–8/8 | 0–9/10 | 2–3 / 4 | 2 / 4 | 22–28 / 33 | **0** on accepted | 24.8–37.4m |
+| **8-Run Summary (`r10–r17`)** | **`f8c43d9→a9896ca`** | — | — | — | — | **23 / 32 (71.9%)** | — | **peak 31 / 33 (93.9%)** | **0 / 23 accepted** | — |
 
-**Key general-purpose harness upgrades validated in this cycle (`v0.2.7`):**
+**Key general-purpose harness upgrades validated in this cycle (`v0.2.7` → `01188ba`):**
 1. **Deterministic Dead-Ends Ledger + `same_all` escalation** (`9fe5f76`) and **workspace rollback on failed `edge_audit` repair** (`8d7e8b8`).
-2. **Scoped Repair before Wipe (`2c9edf7`)** + **non-blind Self-Rescue** (`f10e85c`, `61d51b2`, `908f4ea`, `107a9ed`: expand directory `write_roots`, prioritize latest failing attempt, strip conflicting cloud Section 6, raise `max_tokens=1536`, `exit 137` infinite-loop hint).
-3. **Static Python AST Guardrails in `editcheck.py`:** `EDIT-VARARG-SIG` (`08afd59` — catches leading-param drift on `*args` functions) and non-blocking `EDIT-DROPPED-CODE` (`f8c43d9` — flags dropped top-level defs or `isinstance` branches on full-file rewrites without forbidding `write_file`).
-4. **Grounded `autosplit` `required_symbols`** (`9be0c51`, `72339fd` — rejects hallucinated symbols and plain capitalized English prose words like `Tokenize`).
-5. **AST-validated `edge_audit` + `_noop` state cache** (`2670847`, `c6a74ab` — `textwrap.dedent` + per-case `ast.parse()` filter + `round_trip`/`boundary` templates; skip redundant `_noop` test re-runs on already-tested unchanged workspaces).
+2. **Scoped Repair before Wipe (`2c9edf7`)** + **Crash-Locals Self-Rescue** (`f10e85c`, `61d51b2`, `908f4ea`, `107a9ed`, `85e4a62`, `7b40a85`: runtime `TracebackException(capture_locals=True)` probe + D-106 failure-first ordering — achieved live No-Think rescues on `E13` and `E16`).
+3. **Externalized Pluggable Hints & AST Guardrails (`locarness/hints.py`):** `EDIT-VARARG-SIG` (`08afd59`), `EDIT-DROPPED-CODE` (`f8c43d9`), module-level `NameError` refusal (`b45ce91`), `EDIT-ANCHORED-REGEX` (`4570886`), `EDIT-RETURN-ARITY` (`72d9537`), and `.locarness/hints.toml` / `--hints` (`a9896ca`).
+4. **Workspace-Aware Grounded `autosplit` & Parity:** Rejects hallucinated/prose/deferred `required_symbols` (`9be0c51`, `72339fd`, `53203ff`), passes file & symbol outline into `propose_sub_slices` (`0afe235`), restores clean workspace before `autosplit`, and adds `--split-first`, `--pre-walk` / `--pre-walk-thinking` (`01188ba`), plus `lc headless` `--restarts 1` + `--repair` parity (`72d9537`).
+5. **AST-validated `edge_audit` + `_noop` state cache** (`2670847`, `c6a74ab`).
+
+---
+
+## 2.3 Hard-4 Probe Tasks (`E09, E15, E16, E19`, `Qwen3.5-9B Q8_0`, Pure No-Think `R0`, 2026-12-27)
+
+Single-round pure No-Think `R0` run (`pl-9b-q8-hard4-r1`, commit `a9896ca`, RTX 5080, `32K` ctx, `--restarts 1 --escalation same_all --repair --cfg enable_find_symbol=false`) across the 4 hardest multi-file probe tasks (`40` hidden tests):
+
+| Item | Status | Hidden | Regressions | Attempts | Wall Time | Tokens (Prompt / Comp) | Notes |
+|---|---|---:|---:|---:|---:|---:|---|
+| **`E09`** (Functions + Ranges) | `blocked` | **8 / 11 (72.7%)** | **0** | 2 | 19.1m | `2.07M` / `64.5k` | `42/42` reg proofs green; stuck on range empty/text `#VALUE!` |
+| **`E15`** (Absolute Refs `$A$1`) | `budget` | 4 / 10 (40.0%) | 31 | 2 | 10.1m | `1.75M` / `36.8k` | Caught deferred-symbol `autosplit` bug (`53203ff`) & `EDIT-RETURN-ARITY` (`72d9537`) |
+| **`E16`** (Formula Copy/Shift) | **`accepted`** | **8 / 9 (88.9%)** | **0** | 2 | 26.8m | `3.36M` / `107.9k` | **Rescued live by Crash-Locals Self-Rescue (`P-006`, 3 steps)**; `10/10` proofs + `81/81` reg proofs |
+| **`E19`** (Dependents / Recalc Order) | **`accepted`** | **10 / 10 (100%)** | **0** | 1 | **6.5m** | `1.13M` / `23.0k` | **FULL PASS on Attempt 1** via `autosplit` (`P-002` + `P-003`) |
+| **TOTAL (`pl-9b-q8-hard4-r1`)** | **`2 / 4` acc (`1 / 4` FULL)** | **30 / 40 (75.0%)** | **0 on acc** (`31` tot) | — | **62.6m** | **`8.30M` / `232.2k`** | Pure No-Think `9B` on Hard-4 with zero accepted regressions |
 
 ---
 

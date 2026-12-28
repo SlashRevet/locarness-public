@@ -48,7 +48,14 @@ def add_parsers(sub) -> None:
     p.add_argument("--enable-find-symbol", action="store_true", help=argparse.SUPPRESS)
     p.add_argument("--no-minimap", action="store_true", help="disable minimap AST hook (default: enabled)")
     p.add_argument("--no-auto-split", action="store_true", help="disable automatic incremental splitting on blocked runs")
+    p.add_argument("--split-first", action="store_true", help="start with incremental sub-slices before Attempt 1")
+    p.add_argument("--pre-walk", action="store_true", help="run a 1-shot read-only 4-question codebase comprehension pass before Step 1")
+    p.add_argument("--pre-walk-thinking", action="store_true", help="enable thinking mode ONLY for the 1-shot pre-walk pass (implies --pre-walk)")
+    p.add_argument("--restarts", type=int, default=1, help="fresh-workspace restarts with Dead-Ends Ledger on non-accepted exit (default: 1; 0 = off)")
+    p.add_argument("--no-repair", action="store_true", help="disable Phase 2 F-### AST-scoped repair & Self-Rescue on failure (default: enabled)")
+    p.add_argument("--edge-audit", action="store_true", help="opt-in synthetic edge-case audit after accepted runs (default: off)")
     p.add_argument("--micro-cot", action="store_true", help="opt-in selective bounded inline reasoning on high-leverage steps (default: off)")
+    p.add_argument("--hints", default="", help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
     p.add_argument("--no-escalate", action="store_true", help="disable automatic wave_escalation.md report on non-accepted exit")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
@@ -71,7 +78,9 @@ def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, 
         if not is_final and any(tok in base_accept for tok in ("unittest", "pytest")):
             targets = " ".join(sub["write_roots"]) or "."
             base_accept = f"python3 -m compileall -q {targets}"
-        sub_accept = build_sub_accept_cmd(ws, base_accept, sub["write_roots"], sub["required_symbols"], protected=list(rc.protected), source_goal=source_goal)
+        has_test_suite = any(tok in base_accept for tok in ("unittest", "pytest", "cargo test", "go test"))
+        sub_syms = [] if (is_final and has_test_suite) else sub["required_symbols"]
+        sub_accept = build_sub_accept_cmd(ws, base_accept, sub["write_roots"], sub_syms, protected=list(rc.protected), source_goal=source_goal)
         sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary=primary, accept=sub_accept, budget=budget, author="user", hooks=sub_hooks)
         store.set_status(sid, "approved", note="autosplit sub-slice")
         sub_rc = RunConfig(**{**rc.__dict__, "accept_must_fail": False})
@@ -85,7 +94,7 @@ def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, 
     return last
 
 
-def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str], primary: str = "headless"):
+def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *, depth: int, max_depth: int, ref_roots: list[str], budget: int, hooks: list[str], primary: str = "headless", snap=None, prewalk_brief: str = ""):
     """Route blocked headless tasks via Triage Trinity: heal scope -> stop on missing ref -> autosplit."""
     rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
     tri = classify_failure(
@@ -111,8 +120,12 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
         )
     if tri.action != "autosplit":
         return out
-    subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
-    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or "")) if subs else out
+    subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots), ws=ws, prewalk_brief=prewalk_brief)
+    if not subs:
+        return out
+    if snap is not None:
+        restore_workspace(ws, snap)
+    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or ""))
 
 
 def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str], list[str], RunConfig]:
@@ -133,19 +146,74 @@ def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str
     return roots, ref_roots, rc
 
 
-def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str]):
-    """Run pre-flight split when oversized, otherwise execute Attempt 1 + triage/autosplit recovery."""
-    sdef = {"title": "Headless task", "goal": prompt_text, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
+def _run_headless_repair(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, sdef: dict, out):
+    """Phase 2 F-### AST-scoped repair + Self-Rescue on failure; opt-in edge_audit on accepted runs."""
+    from types import SimpleNamespace
+    from .ast_index import init_ast_anchors
+    from .edge_audit import cleanup_edge_audit, run_edge_audit
+    from .escalation import write_escalation_bundle
+    from .repair import run_slice_repair
+
+    init_ast_anchors(ws, roots=list(rc.write_roots))
+    verify_cmd, failed_out = sdef["accept_cmd"], out
+    if out.end_reason == "accepted":
+        if not getattr(args, "edge_audit", False) or sdef["accept_cmd"].strip() == "true":
+            return out
+        edge = run_edge_audit(ws, model, sdef["goal"], list(getattr(out, "files_changed", None) or rc.write_roots), sdef["accept_cmd"])
+        if edge["status"] != "failed":
+            return out
+        verify_cmd = edge["verify_cmd"]
+        failed_out = SimpleNamespace(end_reason="edge_audit_failed", last_test=edge["output"], report={}, files_changed=getattr(out, "files_changed", []))
+    elif getattr(args, "no_repair", False):
+        return out
+    edge_snap = snapshot_workspace(ws) if out.end_reason == "accepted" else None
+    rep_sdef = {"title": sdef["title"], "write_roots": list(rc.write_roots), "accept_cmd": verify_cmd}
+    try:
+        rep = run_slice_repair(ws, store, model, rc, rep_sdef, failed_out, args.model, run_fn=run_item, escalate_fn=write_escalation_bundle)
+    finally:
+        cleanup_edge_audit(ws)
+    if edge_snap is not None and not rep["repaired"]:
+        restore_workspace(ws, edge_snap)
+    return rep["outcome"] if (rep["repaired"] or out.end_reason != "accepted") else out
+
+
+def _execute_attempt(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str], snap=None):
+    """Run one headless attempt: optional pre-walk + split-first/preflight split, else Attempt 1 + clean autosplit + Phase 2 repair."""
+    brief = ""
+    if getattr(args, "pre_walk", False) or getattr(args, "pre_walk_thinking", False):
+        from .prewalk import run_prewalk
+        brief = run_prewalk(model, ws, prompt_text, roots, show_roots=list(rc.show_roots or []), thinking=bool(getattr(args, "pre_walk_thinking", False)))
+    eff_prompt = f"{prompt_text.rstrip()}\n\n## Codebase Pre-Walk\n{brief}" if brief else prompt_text
+    sdef = {"title": "Headless task", "goal": eff_prompt, "write_roots": roots, "required_symbols": [], "accept_cmd": args.accept}
     max_depth = getattr(args, "auto_split_depth", DEFAULT_AUTOSPLIT_DEPTH)
-    if not getattr(args, "no_auto_split", False) and estimate_preflight_split(ws, prompt_text, roots, args.context)[0]:
-        subs = propose_sub_slices(model, sdef, "pre-flight size/complexity split before Attempt 1", max_parts=4, ref_toc_text=ref_toc(ws, ref_roots))
+    split_upfront = getattr(args, "split_first", False) or (not getattr(args, "no_auto_split", False) and estimate_preflight_split(ws, prompt_text, roots, args.context)[0])
+    if split_upfront:
+        subs = propose_sub_slices(model, sdef, "incremental split before Attempt 1", max_parts=4, ref_toc_text=ref_toc(ws, ref_roots), ws=ws, prewalk_brief=brief)
         if subs:
-            return _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks, source_goal=prompt_text)
-    iid = store.add_item("Headless task", prompt_text, primary="headless", accept=args.accept, budget=args.budget, author="user", hooks=hooks)
+            out = _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks, source_goal=prompt_text)
+            return _run_headless_repair(store, model, ws, rc, args, sdef, out)
+    iid = store.add_item("Headless task", eff_prompt, primary="headless", accept=args.accept, budget=args.budget, author="user", hooks=hooks)
     store.set_status(iid, "approved", note="headless auto-approved")
     out = run_item(store, model, iid, ws, rc, project=ws)
     if out.end_reason != "accepted" and not getattr(args, "no_auto_split", False):
-        out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks)
+        out = _recover_autosplit(store, model, ws, rc, sdef, out, depth=0, max_depth=max_depth, ref_roots=ref_roots, budget=args.budget, hooks=hooks, snap=snap, prewalk_brief=brief)
+    return _run_headless_repair(store, model, ws, rc, args, sdef, out)
+
+
+def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str], snap=None):
+    """Run headless attempts with Dead-Ends Ledger across restarts (default: 1 restart)."""
+    from .triage import dead_ends_notice
+    restarts = max(0, int(getattr(args, "restarts", 1)))
+    dead_ends, out = "", None
+    for k in range(restarts + 1):
+        if k > 0 and snap is not None:
+            restore_workspace(ws, snap)
+        req = f"{prompt_text}\n\n## Prior Attempt Dead Ends (do not repeat)\n{dead_ends}" if dead_ends else prompt_text
+        out = _execute_attempt(store, model, ws, rc, args, req, roots, ref_roots, hooks, snap=snap)
+        if out.end_reason == "accepted":
+            return out
+        rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
+        dead_ends = dead_ends_notice(rows, out.end_reason, getattr(out, "last_test", "")) or dead_ends
     return out
 
 
@@ -153,7 +221,8 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
     """Execute one task headlessly without approval prompts; returns 0 on accepted else 1."""
     ws = Path(args.workspace).resolve()
     init_workspace(ws)
-    snap = None if getattr(args, "keep_dirty", False) else snapshot_workspace(ws)
+    snap = snapshot_workspace(ws)
+    rollback_on_fail = not getattr(args, "keep_dirty", False)
     store = Store(ws / ".locarness" / "project.db")
     try:
         if not any(d["tag"] == "headless" for d in store.domains()):
@@ -162,7 +231,10 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
         roots, ref_roots, rc = _build_headless_config(args, ws)
         hooks = [] if getattr(args, "no_minimap", False) else ["minimap"]
         model = model_override or OpenAICompatModel(args.model, args.base_url, api_key=args.api_key or "not-needed", thinking=args.thinking)
-        out = _execute_headless(store, model, ws, rc, args, prompt_text, roots, ref_roots, hooks)
+        from .hints import load_task_hints
+        if ext_hints := load_task_hints(ws, getattr(args, "hints", "")):
+            prompt_text = prompt_text.rstrip() + "\n\n## External Hints\n" + "\n".join(f"- {h}" for h in ext_hints)
+        out = _execute_headless(store, model, ws, rc, args, prompt_text, roots, ref_roots, hooks, snap=snap)
         esc_path = ""
         if out.end_reason != "accepted" and not getattr(args, "no_escalate", False):
             esc = write_wave_escalation(
@@ -170,7 +242,7 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
                 model_info={"model": args.model, "context": args.context, "thinking": args.thinking},
             )
             esc_path = esc["bundle_path"]
-        reverted = restore_workspace(ws, snap) if (out.end_reason != "accepted" and snap is not None) else []
+        reverted = restore_workspace(ws, snap) if (out.end_reason != "accepted" and rollback_on_fail) else []
         summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
         payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary, "reverted": reverted, "escalation_report": esc_path}
         print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
