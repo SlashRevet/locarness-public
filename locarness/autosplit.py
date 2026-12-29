@@ -143,8 +143,9 @@ def propose_sub_slices(
         "- NEVER create a pass for work the goal marks as deferred, future, or out-of-scope (e.g. 'only matters later', 'for a later task').\n"
         "- Keep each pass small (~40-80 lines of new code); only mention test edits if a test path is in the target files.\n"
     )
+    split_model = model.with_profile(False, None, "autosplit") if hasattr(model, "with_profile") else model
     try:
-        resp = model.complete(
+        resp = split_model.complete(
             [{"role": "system", "content": "You are a senior software architect. Output ONLY valid JSON matching the schema."},
              {"role": "user", "content": prompt}],
             schema=AUTOSPLIT_SCHEMA, max_tokens=2048,

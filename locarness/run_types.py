@@ -76,6 +76,7 @@ class RunConfig:
     enable_find_symbol: bool = False  # opt-in AST-first `find_symbol` action with scoped grep fallback
     ref_roots: list[str] = field(default_factory=list)  # opt-in read-only reference manuals (`read_ref` + compact TOC)
     micro_cot: bool = False  # Item #19: selective bounded inline reasoning in `note` on high-leverage steps (No-Think + Micro-CoT)
+    auto_think: bool = False  # Item #26: deterministic on-the-fly Think-ON flip on edit-thrash over the same failing test
 
     @property
     def sandbox(self) -> dict:

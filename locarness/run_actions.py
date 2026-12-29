@@ -45,11 +45,9 @@ class RunActions:
     def _accept0(self) -> None:
         """ACCEPT-0 (D-039): the acceptance must fail before the work starts, or the item proves nothing."""
         r = run_in_sandbox(self.accept, self.ws, timeout=self.cfg.test_timeout, **self.cfg.sandbox)
+        self._test_timeout = max(15, min(self.cfg.test_timeout, int(r.seconds * 10) + 5))
         if r.exit_code == 0:
-            ev = self.store.add_record(
-                "EV", f"ACCEPT-0 {self.item_id}: acceptance already passes before any work", clip(r.output, 2000),
-                domains=[self.primary], author="code",
-            )
+            ev = self.store.add_record("EV", f"ACCEPT-0 {self.item_id}: acceptance already passes before any work", clip(r.output, 2000), domains=[self.primary], author="code")
             self.store.link(ev, self.item_id, "evidence_for")
             raise RunRefused(
                 f"ACCEPT-0: `{self.accept}` already passes before the run ({ev}): the item is done already "
@@ -58,7 +56,7 @@ class RunActions:
 
     def _run_cmd(self, cmd: str, label: str, step_id: str | None) -> tuple[int, str]:
         """Run one check in the sandbox and record it as evidence."""
-        r = run_in_sandbox(cmd, self.ws, timeout=self.cfg.test_timeout, **self.cfg.sandbox)
+        r = run_in_sandbox(cmd, self.ws, timeout=getattr(self, "_test_timeout", self.cfg.test_timeout), **self.cfg.sandbox)
         ev = self.store.add_record(
             "EV", f"{label} {self.item_id}: exit {r.exit_code}", f"$ {cmd}\n{clip(r.output, 4000)}",
             domains=[self.primary], author="code", step_id=step_id,
@@ -157,7 +155,7 @@ class RunActions:
 
     def _dedup_read(self, name: str, args: dict, out: str) -> str:
         for prev in reversed(self.steps[-3:-1]):
-            if prev.action in EDITS and (prev.result.startswith(("replaced in ", "wrote ", "appended ")) or "occurs 0 times" in prev.result):
+            if not prev.action or (prev.action in EDITS and (prev.result.startswith(("replaced in ", "wrote ", "appended ")) or "occurs 0 times" in prev.result)):
                 break
             if prev.action == name and prev.args == args:
                 target = args.get("path", "") + (f" ({args['part']})" if "part" in args else "")

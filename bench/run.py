@@ -40,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="PROVE-1b (D-080): earlier items' proofs run as regression proofs (needs --hooks prove); default on since 2026-10-08")
     ap.add_argument("--role", default=defaults.role, help="ROLE-1: a key of bench/roles.toml (R0-R3); default: the loop's opening")
     ap.add_argument("--thinking", action="store_true", help="probe only (D-027): thinking on; the default is off")
+    ap.add_argument("--auto-think", action="store_true", help="Item #26: start No-Think and flip Think-ON on the fly when edit-thrash is detected")
     ap.add_argument("--effort", choices=["low", "medium", "high", "xhigh"], default=None,
                     help="D-109: with --thinking, the chat template's reasoning_effort; None = the template's default")
     ap.add_argument("--context", type=int, default=defaults.context_tokens, help="context tokens the loop plans with (wide-32k: 32768)")
@@ -70,6 +71,8 @@ def bench_options(a: argparse.Namespace, overrides: dict) -> BenchOptions:
         step = step_settings(a.model_profile)
         context, cap = PROFILES[a.model_profile]["context"], step.max_output or a.max_output
         overrides = {**({"sampling": step.sampling} if step.sampling else {}), **overrides}
+    if a.auto_think:
+        overrides["auto_think"] = True
     return BenchOptions(budget=a.budget, hooks=[h for h in a.hooks.split(",") if h], role=a.role,
                         context_tokens=context, max_output_tokens=cap, run_overrides=overrides,
                         budget_per_goal=a.budget_per_goal, regression_proofs=a.regression_proofs,

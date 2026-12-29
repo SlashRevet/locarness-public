@@ -59,6 +59,7 @@ def add_parsers(sub) -> None:
     p.add_argument("--no-escalate", action="store_true", help="disable automatic wave_escalation.md report on non-accepted exit")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
+    p.add_argument("--auto-think", action="store_true", help="Item #26: start No-Think and flip Think-ON on the fly when edit-thrash is detected")
     p.add_argument("--json", action="store_true", dest="as_json", help="print machine-readable JSON result")
 
 
@@ -81,7 +82,8 @@ def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, 
         has_test_suite = any(tok in base_accept for tok in ("unittest", "pytest", "cargo test", "go test"))
         sub_syms = [] if (is_final and has_test_suite) else sub["required_symbols"]
         sub_accept = build_sub_accept_cmd(ws, base_accept, sub["write_roots"], sub_syms, protected=list(rc.protected), source_goal=source_goal)
-        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary=primary, accept=sub_accept, budget=budget, author="user", hooks=sub_hooks)
+        sub_budget = budget if is_final else max(12, budget // 2)
+        sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary=primary, accept=sub_accept, budget=sub_budget, author="user", hooks=sub_hooks)
         store.set_status(sid, "approved", note="autosplit sub-slice")
         sub_rc = RunConfig(**{**rc.__dict__, "accept_must_fail": False})
         last = run_item(store, model, sid, ws, sub_rc, project=ws)
@@ -136,12 +138,16 @@ def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str
     extra_prot = [r.strip() for r in getattr(args, "protected", "").split(",") if r.strip()]
     protected = list(dict.fromkeys([".git", ".locarness", "tests_proof"] + extra_prot + ref_roots))
     roots = normalize_write_roots(ws, roots, args.accept, protected) or ["."]
+    from .workspace import files_under
+    large_repo = len(files_under(ws, roots)) > 15
     rc = RunConfig(
-        write_roots=roots, protected=protected, show_roots=roots, list_roots=["."],
+        write_roots=roots, protected=protected,
+        show_roots=[] if large_repo else roots, list_roots=[] if large_repo else ["."],
         context_tokens=args.context, max_output_tokens=args.max_output,
         accept_must_fail=(args.accept.strip() != "true"), git=False,
-        sandbox_local_exec=args.local_exec, enable_find_symbol=not getattr(args, "no_find_symbol", False), ref_roots=ref_roots,
-        micro_cot=getattr(args, "micro_cot", False), forbid_large_rewrite_lines=180, edits_before_test=2, noop_runs_checks=True, circles_to_escalate=3,
+        sandbox_local_exec=args.local_exec, enable_find_symbol=not getattr(args, "no_find_symbol", False),
+        enable_grep=large_repo, ref_roots=ref_roots,
+        micro_cot=getattr(args, "micro_cot", False), auto_think=getattr(args, "auto_think", False), forbid_large_rewrite_lines=180, edits_before_test=2, noop_runs_checks=True, circles_to_escalate=3,
     )
     return roots, ref_roots, rc
 
@@ -154,6 +160,8 @@ def _run_headless_repair(store, model, ws: Path, rc: RunConfig, args: argparse.N
     from .escalation import write_escalation_bundle
     from .repair import run_slice_repair
 
+    if not any(d["tag"] == "slice" for d in store.domains()):
+        store.add_domain("slice", "Scoped repair", kind="code")
     init_ast_anchors(ws, roots=list(rc.write_roots))
     verify_cmd, failed_out = sdef["accept_cmd"], out
     if out.end_reason == "accepted":

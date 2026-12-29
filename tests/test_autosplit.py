@@ -93,3 +93,28 @@ def test_propose_sub_slices_includes_workspace_file_outline(tmp_path: Path):
     assert len(subs) == 2
     assert "pkg/tokens.py" in seen[0] and "tokenize" in seen[0]
     assert "pkg/evaluate.py" in seen[0] and "evaluate" in seen[0]
+
+
+def test_propose_sub_slices_disables_thinking_for_json_split():
+    calls: list[bool] = []
+
+    class _ThinkModel:
+        def __init__(self, thinking: bool = True):
+            self.thinking = thinking
+
+        def with_profile(self, thinking: bool, effort, name: str):
+            return _ThinkModel(thinking=thinking)
+
+        def complete(self, messages, schema=None, max_tokens=2048):
+            calls.append(self.thinking)
+            return SimpleNamespace(text=json.dumps({
+                "sub_slices": [
+                    {"title": "P1", "goal": "Part 1", "required_symbols": []},
+                    {"title": "P2", "goal": "Part 2", "required_symbols": []},
+                ]
+            }))
+
+    parent = {"title": "T", "goal": "G", "write_roots": ["a.py"], "required_symbols": [], "accept_cmd": "pytest"}
+    subs = propose_sub_slices(_ThinkModel(thinking=True), parent, "blocked")
+    assert len(subs) == 2
+    assert calls == [False]

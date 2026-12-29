@@ -213,3 +213,39 @@ def dead_ends_notice(rows: Sequence[object], end_reason: str, last_test: str = "
         parts.append("Unresolved failures:\n" + "\n".join(fail_lines[-3:]))
     parts.append("Do NOT repeat the failed approach above; address the failing test(s) directly.")
     return "\n".join(parts)[:600]
+
+
+_CONTRACT_HINT_CODES = ("EDIT-RETURN-ARITY", "EDIT-ANCHORED-REGEX", "EDIT-VARARG-SIG")
+
+
+def should_auto_think(steps: Sequence[object], history) -> bool:
+    """Item #26: True when No-Think is thrashing on the same failing test or stuck after a contract warning."""
+    checks = getattr(history, "_checks", None) or []
+    if not checks or checks[-1].passed:
+        return False
+    recent = list(steps[-8:])
+    if any(any(code in str(getattr(s, "result", "") or "") for code in _CONTRACT_HINT_CODES) for s in recent[-3:]):
+        return True
+    if len(checks) < 2:
+        return False
+    shared_fail = set(checks[-1].failing) & set(checks[-2].failing)
+    if not shared_fail:
+        return False
+    file_edits: dict[str, int] = {}
+    for s in recent:
+        if (getattr(s, "action", "") or "") in _EDIT_ACTIONS:
+            path = str((getattr(s, "args", None) or {}).get("path") or "")
+            if path:
+                file_edits[path] = file_edits.get(path, 0) + 1
+    return any(cnt >= 3 for cnt in file_edits.values())
+
+
+def select_step_model(model, *, length_cutoffs: int, auto_think: bool, steps: Sequence[object], history):
+    """Choose the step's model profile: 1-step No-Think fallback on cutoff, or on-the-fly Think-ON on edit-thrash."""
+    if not hasattr(model, "with_profile"):
+        return model
+    if length_cutoffs > 0:
+        return model.with_profile(False, None, "cutoff_fallback")
+    if auto_think and should_auto_think(steps, history):
+        return model.with_profile(True, None, "auto_think")
+    return model

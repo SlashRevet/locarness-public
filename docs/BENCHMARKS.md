@@ -126,6 +126,85 @@ Single-round pure No-Think `R0` run (`pl-9b-q8-hard4-r1`, commit `a9896ca`, RTX 
 
 ---
 
+## 2.4 9B Think-ON Prompt Matrix & Cutoff Fallback (`E09, E15`, `Qwen3.5-9B Q8_0`, 2026-12-28)
+
+Follow-up controlled Think-ON study (`--thinking --max-output 8192 --restarts 0`, `+ autosplit` on `E09`) across the Backlog #19 Think-ON prompt roles on the two remaining No-Think ceiling tasks (`E09`, `E15`):
+
+| Arm / Commit | `E09` (11) | `E15` (10) | Cutoffs | Total Time | Notes |
+|---|---|---|---:|---:|---|
+| **Arm C (`R0`, `029a2a9`)** | `error` `1/11` (0 reg) | **`accepted` `9/10` (0 reg)** | 4 | 15.3m | `E15` flipped from `0/24` No-Think → 1-shot `9/10` accepted in `5.3m` |
+| **Arm D (`T_POS`, `029a2a9`)** | `blocked` `1/11` (0 reg) | `budget` **`10/10` (0 reg)** | 2 | 22.9m | 7× tighter max `<think>` on `E15` (`35.8k → 5.1k`), first-ever `10/10` |
+| **Arm E (`T_NEG`, `029a2a9`)** | `blocked` `0/11` (0 reg) | `budget` **`9/10` (0 reg)** | 1 | **13.8m** | 4.3× shorter avg `<think>` on `E15` (`657c`), fastest arm |
+| **Arm F (`T_ACT`, `029a2a9`)** | `budget` `2/11` (0 reg) | `budget` `8/10` (23 reg) | **0** | 22.5m | Zero cutoffs, but rushed `E15` edits into 23 regressions |
+| **`T_POS` + Cutoff Fallback (`7eee405`)** | `blocked` **`6/11` (0 reg)** | **`accepted` `10/10` (1 reg)** | 2* | **14.3m** | **+23.8% hidden (`11/21 → 16/21`) & 38% faster**; 1-step No-Think fallback snapped both tasks out of 35k–41k `<think>` spirals in 1–4s |
+
+*Proven per-task ceiling across all 8 probe tasks on `Qwen3.5-9B Q8_0`: **`70 / 73` (`95.9%`) hidden**, **`7 / 8` tasks accepted**, **`5 / 8` FULL PASS (`0` reg)** (`E06 9/9`, `E08 6/6`, `E11 8/8`, `E13 10/10`, `E09 9/11`, `E15 10/10`, `E16 8/9`, `E19 10/10`).*
+
+### 2.4.1 Text-Only 1-Shot Control (`Qwen3.5-9B Q8_0`, Zero Tools / Zero Harness, `E06, E08, E11, E09, E15`)
+
+Giving `Qwen3.5-9B Q8_0` every `sheet/*.py` file + the visible test upfront in a single plain-text chat (zero tools, zero JSON, zero harness) confirms the harness is doing the heavy lifting:
+
+| Mode (`E06, E08, E11, E09, E15` = `44` hidden) | Visible Pass | Hidden Passed | Regressions |
+|---|---:|---:|---:|
+| **Text-Only 1-Shot (No-Think)** | `0 / 5` (0%) | `12 / 44` (27.3%) | `56` |
+| **Text-Only 1-Shot (Think-ON)** | `0 / 5` (0%) | `9 / 44` (20.5%) | `24` |
+| **Locarness `v0.2.8+` (proven)** | **`5 / 5` (100%)** | **`42 / 44` (95.5%)** | **`0`** |
+
+---
+
+## 2.5 `v0.2.8+` (`7fa63b0`) Verification on `Qwen3.8-27B Q2_K_XL` (12 GB VRAM Target, `9.15 GiB`, 2026-12-28)
+
+Confirming zero overhead / zero regression from all 9B friction-microscope upgrades (`v0.2.8` + `029a2a9` + `7eee405` + `fc2a691` + `35e5516` + `7fa63b0`) on our headline 12 GB 2-bit model (`--role T_POS --restarts 0 --repair --auto-think`, `32K` ctx):
+
+| Round | Full PASS | Hidden Tests | Regressions | Invalid Steps | Wall Time | Tokens (Prompt / Comp) | Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| **Round 1 (`pl-27b-q2-all8-7fa63b0-r1`)** | **`8 / 8` (100%)** | **`73 / 73` (100.0%)** | **`0`** | **`0`** | **`12.7m`** | **`1.35M` / `41.5k`** | **100% 1-shot (`runs=1` on all 8)** |
+| **Round 2 (`pl-27b-q2-all8-7fa63b0-r2`)** | **`8 / 8` (100%)** | **`73 / 73` (100.0%)** | **`0`** | **`0`** | **`9.4m`** | **`0.91M` / `26.0k`** | **100% 1-shot (`1.18m/task`!)** |
+| **Round 3 (`pl-27b-q2-all8-7fa63b0-r3`)** | **`8 / 8` (100%)** | **`73 / 73` (100.0%)** | **`0`** | **`0`** | **`14.9m`** | **`1.40M` / `49.3k`** | **`8/8` FULL PASS (`0` reg)** |
+| **3×8 TOTAL (`7fa63b0`)** | **`24 / 24` (100.0%)** | **`219 / 219` (100.0%)** | **`0`** | **`0`** | **`37.0m`** | **`3.66M` / `116.8k`** | **Perfect `24/24` & `219/219` on 2-bit `9.15 GiB` model (up from `23/24` / `218/219` in v1)** |
+
+### 2.5.1 KV-Cache Quantization Ladder (`Qwen3.8-27B Q2_K_XL`, `32K` ctx, `llama.cpp 2.33.0`)
+
+Testing how far KV-cache quantization can push VRAM down on 2-bit `Qwen3.8-27B Q2_K_XL` at full `32K` context (`--role T_POS --restarts 0 --repair --auto-think`, commit `7fa63b0`):
+
+| KV-Cache Quant | VRAM (`nvidia-smi`) | Full PASS | Hidden Tests | Regressions | Invalid | Wall Time | Tokens (P / C) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **`f16`** (baseline `3×8` avg) | `13,703 MiB` (`13.4 GiB`) | **`8 / 8`** (`24/24`) | **`73 / 73`** | **`0`** | **`0`** | `12.3m` | `1.22M` / `38.9k` |
+| **`Q8_0`** (`-ctk q8_0 -ctv q8_0`) | **`11,945 MiB`** (`11.7 GiB`, −1.76 GB) | **`8 / 8` (100%)** | **`73 / 73`** | **`0`** | **`0`** | `16.2m` | `1.12M` / `28.2k` |
+| **`Q4_0`** (`-ctk q4_0 -ctv q4_0`) | **`11,209 MiB`** (`10.9 GiB`, −2.50 GB) | **`8 / 8` (100%)** | **`73 / 73`** | **`0`** | **`0`** | `19.0m` | `1.48M` / `37.2k` |
+
+**Combined streak across `f16` + `Q8_0` + `Q4_0` KV cache: `40 / 40` FULL PASS (`365 / 365` = 100.0% hidden tests, `0` regressions, `0` invalid steps) — fitting a 27B coding model at full 32K context inside `10.95 GiB` VRAM!**
+
+### 2.5.2 SWE-bench Verified (`seed=42`, all 28 locally cached Docker images, official `swebench==4.0.4`, 2026-12-28)
+
+Head-to-head on the exact same `seed=42` SWE-bench Verified sample using real `lc headless --local-exec` (`0edc63e`: `show_roots=[]` large-repo guard, `--repair`, `autosplit`, `--restarts 1`, `--auto-think`, `32K` ctx, `budget=20`, `f16` KV cache, `accept="true"` — **without** live repo test feedback during generation):
+
+| Model + Harness | Quant / Size | Submitted | Non-empty Patches | **Official Resolved** | Pass Rate (of 28 runnable) | Infra Errors | Wall Time |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `Qwen4-35B-A3B UD-Q4_K_XL` (plain 1-shot) | 4-bit (~22 GiB) | 30 (28 runnable) | 11 | **9 / 28** | **32.1%** | 0 | — |
+| `Qwen4-35B-A3B UD-Q4_K_XL` (old locarness) | 4-bit (~22 GiB) | 30 (28 runnable) | 14 | **10 / 28** | **35.7%** | 0 | `16.4m` |
+| **`Qwen3.8-27B UD-Q2_K_XL` (`lc headless 0edc63e`)** | **2-bit (`9.15 GiB`)** | **28** | **27 (96.4%)** | **`15 / 28`** | **`53.6%`** | **0** | **`31.3m`** |
+| **`Qwen4-35B-A3B STQ-3.000bpw` (`Basalt v0.12.0` + `lc headless`)** | **3-bit (`15.3 GiB` VRAM)** | **28** | **28 (100%)** | **`16 / 28`** | **`57.1%`** | **0** | **`15.0m`** |
+
+- **`27B Q2` resolved (15):** `astropy__astropy-8872`, `django__django-10914`, `django__django-11099`, `django__django-11951`, `django__django-14238`, `django__django-14373`, `django__django-15104`, `pallets__flask-5014`, `pydata__xarray-4629`, `scikit-learn__scikit-learn-14053`, `sphinx-doc__sphinx-10466`, `sympy__sympy-12481`, `sympy__sympy-16766`, `sympy__sympy-23950`, `sympy__sympy-24661`.
+- **`35B STQ-3 Basalt` resolved (16):** 13 shared with `27B Q2` **+ 3 additional** (`django__django-13028`, `scikit-learn__scikit-learn-25232`, `sphinx-doc__sphinx-9258`); SymPy **4/4**, scikit-learn **2/2**, Django **7/12**, Sphinx **2/3**, Flask **1/1**. Combined union across both 16 GB consumer-GPU models: **`18 / 28` (`64.3%`)**.
+- **Key takeaway:** On the **exact same `Qwen4-35B-A3B` base model**, `Locarness v0.2.9` (`lc headless` large-repo guard + `find_symbol` + `grep` + `--auto-think`) lifted SWE-bench Verified from **`9/28` (`32.1%`) plain → `10/28` (`35.7%`) old locarness → `16/28` (`57.1%`) in `15.0m`** (+25.0 pp over plain, +21.4 pp over old locarness) even at **3-bit** instead of 4-bit — and all **without** live container test execution during patch generation (`accept="true"`).
+
+### 2.5.3 High-Speed Blackwell Engine Comparison (`Qwen4-35B-A3B` 3-bit on `Seppia v0.8.6` vs. `Basalt v0.12.0`, 2026-12-29)
+
+Same 8-task Probe suite (`E06–E19`) and identical Locarness settings (`--hooks prove,minimap --no-profiles --role T_POS --restarts 0 --repair --auto-think --context 32000 --max-output 4096`) on RTX 5080 (16 GB VRAM), testing native Blackwell engines with DFlash 2 speculative decoding and JSON schema grammar enforcement:
+
+| Engine + Model | Quant / VRAM | Full PASS | Hidden | Reg | Inv | Steps | LLM Time | Wall Time | Eff. tok/s *(incl. prefill)* | Tokens (P / C) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **`Seppia v0.8.6` + `Qwen4-35B-A3B`** | `UD-Q3_K_XL` **Dynamic v3.5** (`15.6 GiB`) | **`8 / 8` (100%)** | **`73 / 73`** | **`0`** | **`0`** | **`76`** | **`2.18m`** (`130.5s`) | **`4.89m`** (`293.6s`) | `157.1` *(peak `222.7`)* | **`0.65M` / `20.5k`** |
+| **`Basalt v0.12.0` + `Qwen4-35B-A3B`** | `STQ-3.000bpw-16GB` (`15.3 GiB`, 100% VRAM) | **`8 / 8` (100%)** | **`73 / 73`** | **`0`** | **`0`** | `110` | **`2.53m`** (`152.0s`) | `7.75m` (`465.3s`) | **`179.2`** *(peak **`300.3`**)* | `0.97M` / `27.2k` |
+| `llama-server 2.33` + `Qwen3.8-27B` | `UD-Q2_K_XL` `f16` (`13.4 GiB`, fastest `r2`) | **`8 / 8` (100%)** | **`73 / 73`** | **`0`** | **`0`** | `105` | `8.28m` (`497.0s`) | `9.43m` (`565.9s`) | `52.3` *(peak `68.9`)* | `0.91M` / `26.0k` |
+
+- **New all-time wall-clock record (`4.89m`):** `Seppia v0.8.6` + Unsloth Dynamic v3.5 `UD-Q3_K_XL` cleared all 8 tasks (`73/73`) in **76 total steps** (`2.18m` total LLM time; Docker `unittest` overhead exceeded LLM inference time!).
+- **Fastest throughput (`179.2 eff tok/s`, peak `300.3`):** `Basalt v0.12.0` + `STQ-3.000bpw-16GB` (100% experts resident in 16 GB VRAM, `--kv int8 --ple-io ram`) ran **3.4× faster** than `llama-server` and **14% faster per token** than Seppia (`E08` finished in `9.2s` wall!).
+
+---
+
 ## 3. Reproduction Commands
 
 ```bash

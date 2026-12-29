@@ -99,7 +99,7 @@ class Run(RunActions):
         self.exchange_id = exchange_id
         self.current_sid: str | None = None
         self.hooks = self._build_hooks()
-        shown = (cfg.show_roots or cfg.write_roots) + self.hooks.write_roots() + self.hooks.show_roots()
+        shown = (cfg.write_roots if cfg.show_roots is None else cfg.show_roots) + self.hooks.write_roots() + self.hooks.show_roots()
         self.view = make_view(cfg.file_view, self.ws, shown, cfg)
         self._rank_view(cfg)
         extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([FIND_SYMBOL_ACTION] if cfg.enable_find_symbol else []) + ([REF_ACTION] if cfg.ref_roots else [])
@@ -156,7 +156,7 @@ class Run(RunActions):
         (the clipped view) keeps its path order."""
         if hasattr(self.view, "ranking"):
             goals = [r for r in self.hooks.show_roots() if (self.ws / r).is_file()]
-            self.view.ranking = make_ranking(self.ws, self.item.body, cfg.show_roots or cfg.write_roots, goals,
+            self.view.ranking = make_ranking(self.ws, self.item.body, cfg.write_roots if cfg.show_roots is None else cfg.show_roots, goals,
                                              self.lang.source_suffixes, self.lang.contracts_live)
 
     def _build_hooks(self) -> HookSet:
@@ -266,8 +266,8 @@ class Run(RunActions):
 
     def _complete(self, messages: list[dict], max_tokens: int) -> tuple[Completion, object, str | None]:
         """One step call, read by the run's reply form (D-201): the completion, the step object or None, the read error."""
-        c = self.model.complete(messages, self.schema, max_tokens=max_tokens, temperature=0.3,
-                                sampling=self.cfg.sampling)  # SAMPLING-run: D-200, dark unless the config names it
+        from .triage import select_step_model
+        c = select_step_model(self.model, length_cutoffs=self.length_cutoffs, auto_think=self.cfg.auto_think, steps=self.steps, history=self.history).complete(messages, self.schema, max_tokens=max_tokens, temperature=0.3, sampling=self.cfg.sampling)
         data, err = self.form.read(c.text, self.actions)  # REPLY-read: D-201
         return c, data, err
 
