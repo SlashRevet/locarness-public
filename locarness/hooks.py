@@ -60,6 +60,9 @@ class Hook:
     def actions(self) -> list[Action]:
         return []
 
+    def hide_actions(self) -> set[str]:
+        return set()
+
     def rules(self) -> str:
         return ""
 
@@ -113,6 +116,9 @@ class HookSet:
     def actions(self) -> list[Action]:
         return [a for h in self.hooks for a in h.actions()]
 
+    def hide_actions(self) -> set[str]:
+        return {name for h in self.hooks for name in h.hide_actions()}
+
     def rules(self) -> str:
         return "".join(h.rules() for h in self.hooks)
 
@@ -152,4 +158,8 @@ def build(names: list[str], ctx: HookContext, cfg) -> list[Hook]:
     unknown = [n for n in names if n not in REGISTRY]
     if unknown:
         raise ValueError(f"unknown hook(s) {unknown}; known: {sorted(REGISTRY)}")
-    return [REGISTRY[n](ctx, cfg) for n in names]
+    out = [REGISTRY[n](ctx, cfg) for n in names]
+    if getattr(cfg, "extensions", None) or getattr(cfg, "commands_file", ""):
+        from .extensions import load_extensions
+        out.extend(load_extensions(ctx, cfg))
+    return out

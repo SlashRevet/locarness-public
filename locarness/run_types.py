@@ -77,6 +77,8 @@ class RunConfig:
     ref_roots: list[str] = field(default_factory=list)  # opt-in read-only reference manuals (`read_ref` + compact TOC)
     micro_cot: bool = False  # Item #19: selective bounded inline reasoning in `note` on high-leverage steps (No-Think + Micro-CoT)
     auto_think: bool = False  # Item #26: deterministic on-the-fly Think-ON flip on edit-thrash over the same failing test
+    extensions: list[str] = field(default_factory=list)  # Item #11: opt-in extension specs (built-in add-ons, entry points, .py plugins)
+    commands_file: str = ""  # Item #27: optional path to commands.toml (auto-enables `cmd_templates` extension)
 
     @property
     def sandbox(self) -> dict:

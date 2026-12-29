@@ -49,6 +49,23 @@ def syntax_error(source: str, path: str) -> Finding | None:
         return Finding(SYNTAX, f"{path} would not parse: {e.msg} at line {e.lineno}, column {e.offset}: {text}")
 
 
+def _stmt_bound(stmt: ast.AST) -> set[str]:
+    """All names bound inside a top-level statement (stores, except-as, lambda/def args, nested imports/defs)."""
+    bound: set[str] = set()
+    for n in ast.walk(stmt):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            bound.add(n.id)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            bound.add(n.name)
+        elif isinstance(n, ast.arg):
+            bound.add(n.arg)
+        elif isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(n.name)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            bound.update(a.asname or a.name.split(".")[0] for a in n.names)
+    return bound
+
+
 def _top_level_name_error(before: str | None, after: str, path: str) -> Finding | None:
     new = ast.parse(after)
     mod_def = set(dir(builtins)) | {"__name__", "__file__", "__all__", "__doc__", "__package__", "__annotations__"} | ({n for n, _ in _undef_in(before)} if before else set())
@@ -58,8 +75,9 @@ def _top_level_name_error(before: str | None, after: str, path: str) -> Finding 
         elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
             mod_def.update(a.asname or a.name.split(".")[0] for a in stmt.names)
         else:
+            local_ok = mod_def | _stmt_bound(stmt)
             mod_def.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
-            if bad := next((n for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in mod_def), None):
+            if bad := next((n for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in local_ok), None):
                 return Finding(SYNTAX, f"{path}:{bad.lineno} uses undefined `{bad.id}` at module top level (would raise NameError on import; use `replace` inside a function)")
     return None
 

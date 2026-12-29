@@ -9,6 +9,7 @@ from .editplace import closest_place, named_places, short_file_hint
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
 from .find_symbol import find_symbol
 from .refbook import read_ref
+from .rewrite_split import large_rewrite_refusal
 from .run_types import EDITS, RunRefused, StepView
 from .sandbox import clip, run_in_sandbox
 from .testhistory import newly_red
@@ -178,7 +179,7 @@ class RunActions:
         if name == "write_file" and self.cfg.forbid_large_rewrite_lines > 0 and before is not None:
             n_lines = before.count("\n") + 1
             if n_lines >= self.cfg.forbid_large_rewrite_lines:
-                return f"not applied: `{rel}` already exists ({n_lines} lines). Do NOT rewrite large files with `write_file`; use `read_part` around the failing line and fix surgically with `replace`.", None
+                return large_rewrite_refusal(rel, before, n_lines), None
         if noop := noop_answer(name, args, before, self.steps[-1].note):  # not an edit: no circle, no LOOP-2 count (D-054)
             return self._noop(noop, name, args, step_id) + self._places(name, args, before, step_id, noop=True), None
         self.own_writes.add(rel)

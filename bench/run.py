@@ -61,6 +61,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--pre-walk", action="store_true", help="run a 1-shot read-only 4-question codebase comprehension pass before Step 1")
     ap.add_argument("--pre-walk-thinking", action="store_true", help="enable thinking mode ONLY for the 1-shot pre-walk pass (implies --pre-walk)")
     ap.add_argument("--hints", default=defaults.hints, help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
+    ap.add_argument("--extensions", default="", help="comma-separated opt-in Item #11 extension specs")
+    ap.add_argument("--commands", default="", help="optional path to Item #27 commands.toml (auto-enables `cmd_templates`)")
     return ap
 
 
@@ -73,6 +75,10 @@ def bench_options(a: argparse.Namespace, overrides: dict) -> BenchOptions:
         overrides = {**({"sampling": step.sampling} if step.sampling else {}), **overrides}
     if a.auto_think:
         overrides["auto_think"] = True
+    if getattr(a, "extensions", ""):
+        overrides["extensions"] = [e.strip() for e in a.extensions.split(",") if e.strip()]
+    if getattr(a, "commands", ""):
+        overrides["commands_file"] = a.commands.strip()
     return BenchOptions(budget=a.budget, hooks=[h for h in a.hooks.split(",") if h], role=a.role,
                         context_tokens=context, max_output_tokens=cap, run_overrides=overrides,
                         budget_per_goal=a.budget_per_goal, regression_proofs=a.regression_proofs,

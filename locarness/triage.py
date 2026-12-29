@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Iterable
 
 from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, should_autosplit
+from .rewrite_split import detect_large_rewrite
 from .scope_heal import detect_scope_block, heal_link_cmd
 
 
@@ -112,6 +113,9 @@ def classify_failure(
             f"landed compiling edit ({edits} edits) but failed proof/integration gate — escalate instead of bisecting",
         )
 
+    if (rw := detect_large_rewrite(step_rows)) is not None and depth < max_depth:
+        return TriageResult("large_rewrite", "autosplit", rw.detail, scope_files=list(rw.paths))
+
     if should_autosplit(end_reason, depth=depth, max_depth=max_depth):
         return TriageResult("too_big", "autosplit", f"{end_reason} ({reads} reads, {edits} edits, depth={depth}/{max_depth})")
 
@@ -137,7 +141,7 @@ def progress_budget_extension(run, *, extra: int = 6) -> int:
     if last.action == prev.action and last.args == prev.args:
         return 0
     landed = any(
-        s.action in ("replace", "write_file", "append_file")
+        _is_edit_step(s)
         and (s.result or "").startswith(("replaced in ", "wrote ", "appended "))
         for s in steps[-2:]
     )
@@ -216,14 +220,42 @@ def dead_ends_notice(rows: Sequence[object], end_reason: str, last_test: str = "
 
 
 _CONTRACT_HINT_CODES = ("EDIT-RETURN-ARITY", "EDIT-ANCHORED-REGEX", "EDIT-VARARG-SIG")
+_EXT_FAIL_MARKERS = ("Traceback", "Error:", "Segmentation fault", "FAILED", "timed out", "REPEAT-STALL", "NO-OP:")
+
+
+def _is_edit_step(step: object) -> bool:
+    act = getattr(step, "action", "") or ""
+    if act in _EDIT_ACTIONS:
+        return True
+    args = getattr(step, "args", None) or {}
+    return isinstance(args, dict) and "path" in args and ("content" in args or "old" in args)
+
+
+def _is_failed_exec(result: str) -> bool:
+    head = result.lstrip()
+    if head.startswith("exit ") and not head.startswith(("exit 0\n", "exit 0 ", "exit 0")):
+        return True
+    return any(m in result for m in _EXT_FAIL_MARKERS)
 
 
 def should_auto_think(steps: Sequence[object], history) -> bool:
-    """Item #26: True when No-Think is thrashing on the same failing test or stuck after a contract warning."""
-    checks = getattr(history, "_checks", None) or []
-    if not checks or checks[-1].passed:
-        return False
+    """Item #26: True when No-Think is thrashing on the same failing test, stuck on a contract hint, or failing in extension loops."""
     recent = list(steps[-8:])
+    checks = getattr(history, "_checks", None) or []
+    if not checks:
+        # Extension-driven runs without `run_tests` history: flip Think-ON on repeated edit+fail thrash or consecutive failures
+        if len(recent) < 4:
+            return False
+        if any("REPEAT-STALL" in str(getattr(s, "result", "") or "") for s in recent[-2:]):
+            return True
+        fails = sum(1 for s in recent[-4:] if _is_failed_exec(str(getattr(s, "result", "") or "")))
+        if fails >= 2:
+            return True
+        edits = sum(1 for s in recent if _is_edit_step(s))
+        any_fail = any(_is_failed_exec(str(getattr(s, "result", "") or "")) for s in recent)
+        return edits >= 3 and any_fail
+    if checks[-1].passed:
+        return False
     if any(any(code in str(getattr(s, "result", "") or "") for code in _CONTRACT_HINT_CODES) for s in recent[-3:]):
         return True
     if len(checks) < 2:
@@ -233,7 +265,7 @@ def should_auto_think(steps: Sequence[object], history) -> bool:
         return False
     file_edits: dict[str, int] = {}
     for s in recent:
-        if (getattr(s, "action", "") or "") in _EDIT_ACTIONS:
+        if _is_edit_step(s):
             path = str((getattr(s, "args", None) or {}).get("path") or "")
             if path:
                 file_edits[path] = file_edits.get(path, 0) + 1

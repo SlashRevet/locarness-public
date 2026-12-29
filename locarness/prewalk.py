@@ -67,11 +67,12 @@ def _collect_context(
 def _prewalk_prompt(goal: str, code_context: str) -> str:
     return (
         "Read the task goal and current codebase files below BEFORE making any edits.\n"
+        "CRITICAL: Every signature, keyword (`async`, `def`, `class`), return type, and file path in the Task Goal is IMMUTABLE — quote verbatim if referenced, NEVER reinterpret or alter them.\n"
         "Answer ONLY these 4 questions in concise bullet points (~150-250 words total, NO full code blocks):\n"
-        "1. Current flow: How do the relevant files, functions, loops, or regexes work right now?\n"
-        "2. Invariants to preserve: Which existing function signatures, return tuple sizes, or behaviors MUST NOT break?\n"
+        "1. Current flow: How do the relevant files, functions, loops, or data paths work right now?\n"
+        "2. Invariants to preserve: Which existing function signatures, return shapes, or behaviors MUST NOT break?\n"
         "3. Exact edit plan (file -> function): Which specific files and functions need changes, and what does each change do?\n"
-        "4. Edge-case traps: What concrete bugs must be avoided (e.g. regex anchoring/greedy matching, quote-escaping loops, text-in-arithmetic, missing isinstance branches)?\n\n"
+        "4. Edge-case traps: What concrete bugs or boundary conditions must be avoided?\n\n"
         f"## Task Goal\n{goal.strip()[:3000]}\n\n"
         f"## Current Files\n{code_context}\n"
     )

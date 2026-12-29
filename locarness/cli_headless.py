@@ -18,6 +18,7 @@ from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, build_sub_accept_cmd, propose_su
 from .config import init_workspace
 from .llm import OpenAICompatModel
 from .refbook import ref_toc
+from .rewrite_split import build_deterministic_split, detect_large_rewrite, file_section_map
 from .run import run_item
 from .run_types import RunConfig
 from .scope_heal import apply_scope_heal, estimate_preflight_split, normalize_write_roots
@@ -56,6 +57,8 @@ def add_parsers(sub) -> None:
     p.add_argument("--edge-audit", action="store_true", help="opt-in synthetic edge-case audit after accepted runs (default: off)")
     p.add_argument("--micro-cot", action="store_true", help="opt-in selective bounded inline reasoning on high-leverage steps (default: off)")
     p.add_argument("--hints", default="", help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
+    p.add_argument("--extensions", default="", help="comma-separated opt-in Item #11 extension specs (built-in add-ons, entry points, or .py plugin paths)")
+    p.add_argument("--commands", default="", help="optional path to Item #27 commands.toml (auto-enables `cmd_templates` extension)")
     p.add_argument("--no-escalate", action="store_true", help="disable automatic wave_escalation.md report on non-accepted exit")
     p.add_argument("--auto-split-depth", type=int, default=DEFAULT_AUTOSPLIT_DEPTH, help="max recursive auto-split depth (default: 2)")
     p.add_argument("--thinking", action="store_true", help="enable reasoning/thinking mode")
@@ -122,10 +125,14 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
         )
     if tri.action != "autosplit":
         return out
-    subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots), ws=ws, prewalk_brief=prewalk_brief)
+    if tri.kind == "large_rewrite" and (rw := detect_large_rewrite(rows)) is not None:
+        fmaps = {p: file_section_map(p, (ws / p).read_text(encoding="utf-8", errors="replace")) for p in rw.paths if (ws / p).is_file()}
+        subs = build_deterministic_split(str(sdef.get("goal") or ""), rw, write_roots=list(sdef.get("write_roots") or rc.write_roots), accept_cmd=str(sdef.get("accept_cmd") or "true"), file_maps=fmaps)
+    else:
+        subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots), ws=ws, prewalk_brief=prewalk_brief)
     if not subs:
         return out
-    if snap is not None:
+    if snap is not None and not all(s.get("preserve_workspace") for s in subs):
         restore_workspace(ws, snap)
     return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or ""))
 
@@ -140,13 +147,15 @@ def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str
     roots = normalize_write_roots(ws, roots, args.accept, protected) or ["."]
     from .workspace import files_under
     large_repo = len(files_under(ws, roots)) > 15
+    exts = [e.strip() for e in getattr(args, "extensions", "").split(",") if e.strip()]
+    cmds = str(getattr(args, "commands", "") or "").strip()
     rc = RunConfig(
         write_roots=roots, protected=protected,
         show_roots=[] if large_repo else roots, list_roots=[] if large_repo else ["."],
         context_tokens=args.context, max_output_tokens=args.max_output,
         accept_must_fail=(args.accept.strip() != "true"), git=False,
         sandbox_local_exec=args.local_exec, enable_find_symbol=not getattr(args, "no_find_symbol", False),
-        enable_grep=large_repo, ref_roots=ref_roots,
+        enable_grep=large_repo, ref_roots=ref_roots, extensions=exts, commands_file=cmds,
         micro_cot=getattr(args, "micro_cot", False), auto_think=getattr(args, "auto_think", False), forbid_large_rewrite_lines=180, edits_before_test=2, noop_runs_checks=True, circles_to_escalate=3,
     )
     return roots, ref_roots, rc

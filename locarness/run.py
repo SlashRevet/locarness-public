@@ -103,7 +103,7 @@ class Run(RunActions):
         self.view = make_view(cfg.file_view, self.ws, shown, cfg)
         self._rank_view(cfg)
         extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([FIND_SYMBOL_ACTION] if cfg.enable_find_symbol else []) + ([REF_ACTION] if cfg.ref_roots else [])
-        self.actions = ACTIONS + extra
+        self.actions = [a for a in ACTIONS + extra if a.name not in self.hooks.hide_actions()]
         self.schema = self.form.schema(self.actions)  # REPLY-run: D-013's action schema for json, None for template
         self.write_roots = cfg.write_roots + self.hooks.write_roots()
         self._reset_guards()
@@ -236,12 +236,13 @@ class Run(RunActions):
         self.prompt.calibrate(messages, getattr(asked.c, "prompt_tokens", 0))
         messages, c, data, err = asked.sent, asked.c, asked.data, asked.err  # the conversation the step ended on (a continued step's follow-up)
         if c.finish_reason == "length" and data is None:  # STEP-1
-            self.length_cutoffs += 1
-            self.cutoffs_total += 1
+            from .rewrite_split import cutoff_result_message
+            self.length_cutoffs, self.cutoffs_total = self.length_cutoffs + 1, self.cutoffs_total + 1
             capped = self._cutoff_cap()  # STEP-2
-            result = capped or "cut off at the token limit without an action; keep the next answer short"
+            result, is_wcut = cutoff_result_message(c.text, capped)
             sid = self._record(messages, c, "", {}, result, False)
-            self.store.add_metric(sid, "length_cutoff", 1)
+            for m in (("length_cutoff", "large_write_cutoff") if is_wcut else ("length_cutoff",)):
+                self.store.add_metric(sid, m, 1)
             self._mark_turns(sid, asked)
             if capped:
                 return "error"
@@ -336,7 +337,6 @@ class Run(RunActions):
         if c and c.prompt_tokens:  # calibrates the OUT-1 estimate over time
             self.store.add_metric(sid, "chars_per_token", sum(len(m["content"]) for m in messages) / c.prompt_tokens)
         return sid
-
 
     def finish(self, reason: str) -> RunOutcome:
         return finish_run(self, reason)

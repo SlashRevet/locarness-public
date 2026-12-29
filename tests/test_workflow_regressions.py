@@ -158,3 +158,59 @@ def test_empty_show_roots_does_not_fallback_to_write_roots(tmp_path: Path) -> No
         assert "mod_0.py" not in first_prompt and "VAL_0" not in first_prompt
     finally:
         store.close()
+
+
+def test_editcheck_allows_except_as_lambda_and_nested_defs_at_top_level() -> None:
+    """Regression: top-level `except Exception as e:`, `lambda x:`, and nested defs/imports must not false-reject as NameError."""
+    from locarness.editcheck import refusal
+
+    valid_script = (
+        "try:\n"
+        "    import math\n"
+        "    fn = lambda x: math.sqrt(x)\n"
+        "    def helper(p):\n"
+        "        return p + 1\n"
+        "    res = helper(fn(4))\n"
+        "except Exception as exc:\n"
+        "    print(exc)\n"
+    )
+    assert refusal(None, valid_script, "script.py") is None
+
+    real_bug = "VAL = MISSING_SYMBOL_XYZ + 1\n"
+    hit = refusal(None, real_bug, "script.py")
+    assert hit is not None and "MISSING_SYMBOL_XYZ" in hit.text
+
+
+def test_fileview_keeps_read_ref_and_extension_reads_and_hook_hides_actions(tmp_path: Path) -> None:
+    """Item #32/#33: WholeView.keep preserves read_ref/c_read up to 8000 chars, and Hook.hide_actions trims Run.actions."""
+    from locarness.fileview import make_view
+    from locarness.hooks import Hook, REGISTRY
+    from locarness.run import Run
+    from locarness.run_types import RunConfig
+    from locarness.store import Store
+
+    rc = RunConfig(result_clip=1500)
+    view = make_view("whole", tmp_path, [], rc)
+    big = "X" * 5000
+    assert view.keep("read_ref", big) == big
+    assert view.keep("c_read", big) == big
+    assert view.keep("run_python", big) == big
+    assert len(view.keep("write_file", big)) < 1600
+
+    class _HideHook(Hook):
+        name = "hide_test"
+        def hide_actions(self) -> set[str]:
+            return {"read_file", "write_file", "to_plan"}
+
+    REGISTRY["hide_test"] = lambda ctx, cfg: _HideHook()
+    try:
+        store = Store(tmp_path / "project.db")
+        store.add_domain("code", "Code", kind="code")
+        iid = store.add_item("Test", "Goal", primary="code", accept="true", budget=2, author="user")
+        store.set_status(iid, "approved", note="ok")
+        run = Run(store, None, iid, tmp_path, RunConfig(git=False, accept_must_fail=False, extensions=["hide_test"]), None)
+        names = {a.name for a in run.actions}
+        assert "read_file" not in names and "write_file" not in names and "to_plan" not in names and "done" in names
+        store.close()
+    finally:
+        REGISTRY.pop("hide_test", None)

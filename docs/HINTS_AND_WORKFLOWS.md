@@ -67,3 +67,54 @@ Ask any chat model to write 3–5 bullet points of task pitfalls into `hints.md`
 ```bash
 lc headless --prompt @task.md --accept "pytest -q" --hints hints.md
 ```
+
+---
+
+## 4. Capability Extensions (Item #11) & Parameterized Command Templates (Item #27)
+
+Locarness core stays strictly language-agnostic and shell-free (`PRIN-2`). Optional capabilities attach via the **Extension Layer** (`locarness/extensions.py`) using `--extensions` (or `RunConfig.extensions`) — **zero extensions load unless explicitly opted in**:
+
+- **Built-in add-ons:** e.g. `--extensions cmd_templates`
+- **Workspace plugins:** drop `<name>.py` defining `make_hook(ctx, cfg) -> Hook` into `.locarness/plugins/` and pass `--extensions <name>`
+- **Installed Python packages:** register entry points under group `locarness.extensions`, or pass `pkg.module:make_hook`
+
+### Parameterized Command Templates (`.locarness/commands.toml` / `--commands`)
+
+Instead of giving a local model an unconstrained `bash` tool, declare safe **slot-filling command templates**. The harness owns the binary, flags, strict slot validation (`path`, `ident`, `int`, `enum:a|b`, `text`), `shlex.quote`, sandboxed execution, timeouts, and output clipping — the model only fills the typed JSON-schema slots:
+
+```toml
+[[command]]
+name = "list_dir"
+description = "List files inside a workspace directory"
+template = "ls -la {dir}"
+timeout = 10
+max_output = 2000
+[command.args]
+dir = "path"
+
+[[command]]
+name = "pytest_one"
+description = "Run one pytest test file with a -k expression"
+template = "pytest -q {test_path} -k {expr}"
+timeout = 30
+max_output = 3000
+[command.args]
+test_path = "path"
+expr = "ident"
+
+[[command]]
+name = "git_log_file"
+description = "Show recent commits touching one file"
+template = "git log -n {count} --oneline -- {target}"
+timeout = 10
+max_output = 1500
+[command.args]
+count = "int"
+target = "path"
+```
+
+Pass it directly to `lc headless` or `bench.run`:
+
+```bash
+lc headless --prompt @task.md --accept "pytest -q" --commands .locarness/commands.toml
+```

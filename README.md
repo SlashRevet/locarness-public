@@ -111,4 +111,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `2cbe2315202ad7bc2fad1205bba9973f7f90eb6b`.
+Built from private commit `b93cc2ad9b03b27b0de8036571757296e2d92757`.

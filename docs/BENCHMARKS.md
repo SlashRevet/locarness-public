@@ -205,6 +205,36 @@ Same 8-task Probe suite (`E06–E19`) and identical Locarness settings (`--hooks
 
 ---
 
+## 2.6 Terminal-Bench 2.1 (`NovitaAI/tb21-code-debug`, `Basalt v0.12.0` + `Qwen4-35B-A3B STQ-3`, 2026-12-29)
+
+Stress-testing the new opt-in **Item #11 Extension Loader** + **Item #27 Parameterized Command Templates** (`commands.toml`) + **Items #28–#33** (`rewrite_split`, `[PAT-XX]` auto-anchored refbook, `RegressionRatchet`, `fast_then_think` Done-Gate, `Hook.hide_actions()` Schema Diet, `fileview.py` `result_clip=8000` parity, and contract-safe Pre-Walk) on Dockerized real-world systems/CLI/coding tasks from Terminal-Bench 2.1 (`NovitaAI/tb21-code-debug`, Harbor harness, `0` hidden-test peeking):
+
+- **Model & Engine:** `Qwen4-35B-A3B-STQ-3.000bpw-16GB.basalt` on `Basalt v0.12.0` (RTX 5080 16 GB, `15.25 GiB` VRAM at `64K` ctx with `int8` KV cache, 100% resident).
+
+| Run | Scope | Harness Milestone | Official Pass Rate | Exceptions | Wall Time | Key Verified Result (`project.db`) |
+|---|---|---|---:|---:|---:|---|
+| `terminus-2` control | 1 task (aborted) | Stock Harbor agent (`32K` ctx) | `0 / 1` | `1` | — | Crashed on Task 1 (`write-compressor`): `prompt (33115 tokens) > 32768`; proved stateless loop advantage |
+| **v1 (`tb21-code10`)** | 10 dev tasks | Baseline Item #11/#27 bridge (`32K`, `budget=45`) | `2 / 10` (20.0%) | `0` | `33m 47s` | Passed `kv-store-grpc`, `pypi-server` |
+| **v2 (`tb21-code10-v2`)** | 10 dev tasks | + venv PATH probe, `ast.parse` guard, `budget=65` | `4 / 10` (40.0%) | `0` | `37m 33s` | Flipped `torch-tensor-parallelism`, `merge-diff-arc-agi-task` |
+| **v4 (`tb21-code10-64k-v4`)** | 10 dev tasks | + `64K` ctx / `12K` out, `180s` timeout, `D-095` fix | **`5 / 10` (50.0%)** | `0` | `43m 15s` | Flipped `torch-pipeline-parallelism` (`0` regressions on prior 4) |
+| **v6–v10 (hard-task lab)** | 2–6 hard tasks | + Item #28 (`rewrite_split`), Item #29 (`[PAT-XX]` + Ratchet + Stage Reviewer), `_BoundedThinkModel` | `0 / 2–6` *(hardest)* | `0` | `11m–37m` | `schemelike` cutoffs `4 → 0`; `4.7×` faster (`1410s → 302s`); `PAT-04` flipped `write-compressor` (`3 → 28` writes) & `path-tracing` (`1 → 22` Python fits); exposed missing `done` gate |
+| **v11 (`tb21-gen20-v11`)** | **20 tasks** (`5` regr + `15` fresh unseen) | + **Item #30 (`fast_then_think` Done-Gate)** | **`10 / 20` (50.0%)** *(**`7 / 15` = 46.7%** unseen)* | `0` | `1h 31m 56s` | Done-Gate rescued `build-cython-ext` & `merge-diff-arc-agi-task` (`0` false rejects on 7 clean passes) and blocked fake `e2e4` on `chess-best-move`; exposed `result_clip=1500` & Pre-Walk drift |
+| **v13 (`tb21-f1f2-v13`)** | 4 proof tasks (`cancel-async`, `torch-*`, `mips-interp`) | + **Items #32/#33 (`52dd945`)**: `result_clip=8000`, `Hook.hide_actions` `21→11` Schema Diet, contract-safe Pre-Walk & Done-Gate | **`2 / 4` (50.0%)** | `0` | `28m 48s` | **`cancel-async-tasks` FLIPPED PASS in `5` steps (`7s` LLM!)**; **`torch-tensor-parallelism` restored (`13 c_replace` vs `3 c_write`, `0` cutoffs)**; `make-mips-interpreter` booted DOOM (`0x400110`) in 1,124L VM; **`0 / 221` dead host-tool calls** |
+| **Combined 20-Task (`v11 + v13`)** | **20 tasks** (`5` regr + `15` unseen) | Full `v0.3.0` stack (`52dd945`) | **`12 / 20` (60.0%)** *(**`8 / 15` = 53.3%** unseen)* | **`0`** | — | Passing unseen: `build-cython-ext`, `build-pmars`, `cancel-async-tasks`, `cobol-modernization`, `custom-memory-heap-crash`, `fix-git`, `git-leak-recovery`, `headless-terminal`; passing dev regr: `kv-store-grpc`, `merge-diff-arc-agi-task`, `pypi-server`, `torch-tensor-parallelism` |
+
+### 2.6.1 4-Mode Stage Sanity Reviewer A/B (`locarness/stage_gate.py`, 2026-12-29)
+
+Controlled live A/B on `Basalt v0.12.0` (`Qwen4-35B-A3B STQ-3`) across 4 canonical code/ratchet snapshots (1 clean passing control + 3 real drift/shortcut failures: passthrough skeleton, hardcoded FEN bypass, premature `done` on unverified numeric metric):
+
+| Reviewer Mode | Verdict Accuracy | False Rejects (Clean Control) | LLM Calls | Clean Control Latency | Total Time | Notes |
+|---|---:|---:|---:|---:|---:|---|
+| **`nothink`** | **`4 / 4` (100%)** | **`0`** | `4` | `0.6s` | **`3.3s`** | Fastest pure screen |
+| **`fast_then_think`** *(adopted default)* | **`4 / 4` (100%)** | **`0`** | `7` | **`0.6s`** | `7.3s` | **Best hybrid:** `0.6s` fast pass on clean code; escalates to Think-ON confirmation only on flags/low confidence |
+| `think` | `3 / 4` (75%) | `1` | `4` | — | `5.2s` | Upfront Think-ON overthought clean passing code |
+| `think_then_json` | `3 / 4` (75%) | `1` | `8` | — | `11.7s` | Same upfront Think-ON false reject at 3.5× latency |
+
+---
+
 ## 3. Reproduction Commands
 
 ```bash

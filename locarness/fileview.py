@@ -202,7 +202,7 @@ class WholeView(ClippedView):
     def keep(self, action: str, result: str) -> str:
         """The result as the step history keeps it. Reads are whole (VIEW-1); test results are code-built digests,
         bounded by construction (D-083); everything else is clipped to `result_clip`."""
-        return result if action in ("read_file", READ_PART.name, "run_tests", "done") else clip(result, self.cfg.result_clip)
+        return result if action in ("read_file", READ_PART.name, "run_tests", "done", "read_ref", "find_symbol", "grep") else clip(result, max(self.cfg.result_clip, 8000) if action.startswith(("c_", "run_")) else self.cfg.result_clip)
 
     def collapse(self, step: StepView, latest: bool) -> str | None:
         path = step.args.get("path", "")
