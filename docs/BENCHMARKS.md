@@ -235,6 +235,34 @@ Controlled live A/B on `Basalt v0.12.0` (`Qwen4-35B-A3B STQ-3`) across 4 canonic
 
 ---
 
+## 2.7 Controlled Feature-Impact & Schema-Diet Ablation (`Qwen3.5-9B Q8_0`, 9 Rungs / 72 Runs, 2026-12-29–30)
+
+Isolating the exact individual and combined impact of Locarness mechanisms and tool-schema size using **`Qwen3.5-9B Q8_0`** (`lmstudio-community/qwen3.5-9b`, RTX 5080, `32K` ctx, `max_output=8192`, `parallel=1`, `budget=20`, `--no-profiles`, **`--restarts 0`** so raw feature lift is not masked by Attempt-2 retries).
+
+- **Task & Hidden-Test Source (`bench/spreadsheet`, `73` private Docker-scored assertions under `tests_hidden/`, zero peeking during runs):**
+  - `E06` *(9)* Cell Refs (`A1`, case-insensitivity, base-26 cols) · `E08` *(6)* Cycle Detection & Precedents · `E09` *(11)* Functions & Ranges (`SUM`/`AVG`/etc.) · `E11` *(8)* Comparisons (`<=`, `>=`, `<>`) · `E13` *(10)* String Literals & `&` Concat · `E15` *(10)* Absolute Refs (`$A$1`) · `E16` *(9)* Formula Copy / Ref Shifting · `E19` *(10)* Dependents & Topological Recalc Order.
+- **Legend:** **`X/Y★`** = **FULL PASS** (`accepted` + 100% hidden + `0` regressions) · `X/Y✓` = `accepted` (visible + proof gates passed, missed ≥1 hidden edge case) · `X/Y` = non-accepted (`budget` or `blocked`).
+
+| Rung (`--restarts 0`) | `E06` (9) | `E08` (6) | `E09` (11) | `E11` (8) | `E13` (10) | `E15` (10) | `E16` (9) | `E19` (10) | FULL | Acc | Hidden (73) | Acc Reg (Tot) | Time |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **R0 (`min5`, no hooks/guards)** | 1/9 | 3/6 | 1/11 | 7/8✓ | 1/10 | 8/10 | 4/9 | **10/10★** | **1/8** | 2/8 | **35/73 (47.9%)** | 0 (67) | 15.1m |
+| **R1 (`+prove`, 5 tools)** | 3/9 | 3/6 | 0/11 | 7/8✓ | 1/10 | 3/10 | 4/9 | 8/10 | **0/8** | 1/8 | **29/73 (39.7%)** | 0 (63) | 19.7m |
+| **R2 (`+minimap/read_part/find_symbol/grep`)** | 2/9 | 6/6 | 0/11 | 5/8 | 7/10 | 3/10 | 1/9 | 8/10 | **0/8** | 0/8 | **32/73 (43.8%)** | 0 (24) | 17.5m |
+| **R3 (`+guards/edit_places/autosplit/repair`, 6t)** | 8/9✓ | 5/6✓ *(r=1)* | 7/11 | **8/8★** | 6/10 | 9/10 | 3/9 | 9/10✓ | **1/8** | 4/8 | **55/73 (75.3%)** | 1 (82) | 62.1m |
+| **R4 (`+ --auto-think --role T_POS`, 6t)** | **9/9★** | 0/6 | 0/11 | **8/8★** | 10/10 | 0/10 | **9/9★** | **10/10★** | **4/8** | 4/8 | **46/73 (63.0%)** | 0 (22) | 108.1m |
+| **R5 (`+ [PAT-XX]` + Done-Gate, 6t)** | **9/9★** | 3/6 | 0/11 | **8/8★** | 6/10 | 5/10 | 0/9 | **10/10★** | **3/8** | 3/8 | **41/73 (56.2%)** | 0 (77) | 101.0m |
+| **R6 (`full 10-tool schema + minimap`)** | **9/9★** | **6/6★** | 0/11 | 8/8 | 4/10 | 6/10 | **9/9★** | 4/10 | **3/8** | 3/8 | **46/73 (63.0%)** | 0 (80) | 86.2m |
+| **R4-Fixed (`replace_lines` + `N│ ` gutters, neg A/B)** | 5/9✓ | 2/6 | 0/11 | 7/8✓ | 1/10 | 3/10 | 0/9 | 0/10 | **0/8** | 2/8 | **18/73 (24.7%)** | 0 (106) | 113.8m |
+| **R4-v2 (`replace` + `cad69b4` friction fixes, 6t)** | **9/9★** | 3/6 | 0/11 | 7/8✓ | 2/10 | 7/10 | 6/9✓ | **10/10★** | **2/8** | 4/8 | **44/73 (60.3%)** | 0 (46) | **78.0m** |
+
+**Key empirical findings verified from `store.db` across all 9 rungs:**
+1. **Two load-bearing pillars:** Adding edit guards + `edit_places` + `autosplit` + `--repair` (**R3**) drove **`+31.5 pp` hidden** (`43.8% → 75.3%`, `0/8 → 4/8` accepted); adding `--auto-think --role T_POS` (**R4**) jumped **FULL PASS 4× (`1/8 → 4/8`)** with **`10/10` accepted tasks across R4–R6 scoring `100%` hidden and `0` regressions**.
+2. **Schema Diet (`R4` 6 tools vs. `R6` 10 tools) validated:** Pruned 6-tool **R4** beat Full 10-tool **R6** (`4/8` vs `3/8` FULL PASS, `22` vs `80` total regressions). Across **821 steps** with full retrieval enabled (R2 + R6), `find_symbol` was called **`0` times**, `to_plan` **`0` times**, and `grep` **`1` time**, while `read_part` was genuinely used (`151`× across R2–R6).
+3. **Clean negative A/B on `replace_lines` + `N│ ` line gutters (`R4-Fixed`):** Replacing `replace` with line-range editing and prefixing every line of `Current files` with `N│ ` gutters degraded `9B` sharply (`63.0% → 24.7%`, `syntax_err` jumped `7.6×` from `8 → 61`); kept dark (`enable_replace_lines=False`).
+4. **Friction fixes (`R4-v2`, `cad69b4`) cut wall time 28% (`108.1m → 78.0m`) and slashed every failure mode:** `PYTHONFAULTHANDLER=1` + 3-timeout circuit breaker + `24 KB` `file_clip` at `32K` ctx + Post-Error Blindness breaker + failed-repair rollback drove `TOO_BIG` lockouts **`→ 0`** (`E19`: `23st/425s → 4st/117.6s`), `exit 137` hangs **`→ 0`** (`10 → 0`), `noop` edits **`−40.5%`** (`37 → 22`), `old_miss` **`−19.0%`** (`58 → 47`), and `LOOP-5` stalls **`−47.4%`** (`19 → 10`).
+
+---
+
 ## 3. Reproduction Commands
 
 ```bash
