@@ -11,6 +11,7 @@ Supported slot types in `[command.args]`:
     int         strict integer (exposed as JSON schema `"integer"`)
     enum:a|b|c  exact match against pipe-separated allowed values
     text        bounded single-line string (max 160 chars), always `shlex.quote`d
+    code        bounded multi-line code snippet (max 2000 chars, no NUL), always `shlex.quote`d
 """
 from __future__ import annotations
 
@@ -47,7 +48,7 @@ class CommandTemplate:
 
 
 def _valid_slot_type(spec: str) -> bool:
-    if spec in ("path", "ident", "int", "text"):
+    if spec in ("path", "ident", "int", "text", "code"):
         return True
     if spec.startswith("enum:"):
         choices = [c for c in spec[5:].split("|") if c]
@@ -121,6 +122,10 @@ def validate_slot(ws: Path, slot_type: str, value: object) -> tuple[str | None, 
     if slot_type == "text":
         if len(value) > 160 or any(ch in value for ch in ("\n", "\r", "\0")):
             return None, "text must be single-line and <= 160 chars"
+        return value, None
+    if slot_type == "code":
+        if len(value) > 2000 or "\0" in value:
+            return None, "code must be <= 2000 chars and contain no NUL bytes"
         return value, None
     return None, f"unsupported slot type {slot_type!r}"
 

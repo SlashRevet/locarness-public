@@ -17,7 +17,7 @@ class Action:
     args: dict[str, str] = field(default_factory=dict)
 
 
-def action_schema(actions: list[Action]) -> dict:
+def action_schema(actions: list[Action], *, note_max_length: int = 350) -> dict:
     """JSON schema for one step. `note` comes first so the model states its intent before acting."""
     branches = []
     for a in actions:
@@ -40,7 +40,7 @@ def action_schema(actions: list[Action]) -> dict:
     return {
         "type": "object",
         "properties": {
-            "note": {"type": "string", "description": "One or two sentences: what you do and why."},
+            "note": {"type": "string", **({"maxLength": note_max_length} if note_max_length > 0 else {}), "description": "One or two concise sentences: what you do and why."},
             "call": {"anyOf": branches},
         },
         "required": ["note", "call"],

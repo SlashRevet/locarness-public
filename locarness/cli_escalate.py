@@ -62,8 +62,8 @@ def _read_reply_input(a: argparse.Namespace) -> str:
 def _make_local_runner(ws: Path, budget: int, *, model_id: str = "", base_url: str = "", context_tokens: int = 0):
     from . import config as config_mod
     from .llm import OpenAICompatModel
+    from dataclasses import replace
     from .run import run_item
-    from .run_types import RunConfig
     from .store import Store
 
     def _run_local(brief: str, rec: dict):
@@ -83,12 +83,14 @@ def _make_local_runner(ws: Path, budget: int, *, model_id: str = "", base_url: s
             store.set_status(iid, "approved", note=f"advised repair {rec['id']}")
             model = OpenAICompatModel(model_id or cfg.model_id, base_url or cfg.base_url, thinking=False)
             roots = list(rec.get("touched_files") or [])
-            rc = RunConfig(
+            base_rc = cfg.run_config()
+            rc = replace(
+                base_rc,
                 write_roots=roots,
                 show_roots=roots,
                 list_roots=["Makefile", "tests"],
-                context_tokens=context_tokens or cfg.context_tokens,
-                max_output_tokens=8192,
+                context_tokens=context_tokens or base_rc.context_tokens,
+                max_output_tokens=max(base_rc.max_output_tokens, 8192),
                 accept_must_fail=False,
                 numbered_parts=True,
                 forbid_large_rewrite_lines=80,

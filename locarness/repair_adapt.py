@@ -1,12 +1,16 @@
 """Adaptive repair configuration and loop-collapse checkpoint-resume helpers."""
 from __future__ import annotations
 
+import json
 import subprocess
 from dataclasses import is_dataclass, replace
 from pathlib import Path
 
-_EDIT_ACTIONS = frozenset({"replace", "write_file", "replace_part", "write_part"})
-_READ_ACTIONS = frozenset({"read_file", "read_part", "list_files"})
+from .llm import Sampling
+from .run_types import EDITS
+
+_EDIT_ACTIONS = EDITS
+_READ_ACTIONS = frozenset({"read_file", "read_part", "grep", "find_symbol", "read_ref"})
 _DIFF_CAP = 3500
 
 
@@ -30,7 +34,15 @@ def detect_loop_collapse(
                 return ""
         actions = [_val(r, "action") for r in rows]
         edits = sum(1 for a in actions if a in _EDIT_ACTIONS)
-        reads = [_val(r, "args") or _val(r, "call") for r, a in zip(rows, actions) if a in _READ_ACTIONS]
+        def _call_sig(r) -> str:
+            raw = _val(r, "args") or _val(r, "call")
+            try:
+                obj = json.loads(raw)
+                inner = obj.get("call", obj) if isinstance(obj, dict) else obj
+                return json.dumps(inner, sort_keys=True)
+            except Exception:
+                return raw
+        reads = [_call_sig(r) for r, a in zip(rows, actions) if a in _READ_ACTIONS]
         if edits == 0 and len(reads) >= 4 and len(set(reads)) < len(reads):
             return {"detected": True, "kind": "read_only", "evidence": f"{len(reads)} reads with 0 edits"}
     return {"detected": False, "kind": None, "evidence": ""}
@@ -179,8 +191,8 @@ def adapt_repair_config(
     blob = "\n".join(step_results)
     changes: dict[str, object] = {}
     notes: list[str] = []
-    parse_fails = sum(1 for r in step_results if "would not parse" in r)
-    if "invalid syntax at line 1, column 1" in blob or parse_fails >= 2 or invalid_steps >= 2:
+    json_errs = sum(1 for r in step_results if "invalid JSON:" in r)
+    if "invalid syntax at line 1, column 1" in blob or json_errs >= 2:
         if getattr(rc, "reply_form", "json") != "template":
             changes["reply_form"] = "template"
             changes["repair_turns"] = max(1, int(getattr(rc, "repair_turns", 0)))
@@ -197,8 +209,8 @@ def adapt_repair_config(
     if loop["detected"]:
         kind = str(loop["kind"])
         notes.append(f"loop_collapse:{kind}")
-        if hasattr(rc, "temperature") and float(getattr(rc, "temperature", 0.0) or 0.0) <= 0.05:
-            changes["temperature"] = 0.2
+        if getattr(rc, "sampling", None) is None:
+            changes["sampling"] = Sampling(temperature=0.2)
             notes.append("temperature=0.2")
         if kind in ("noop_edit", "repeat_step") and not getattr(rc, "numbered_parts", False):
             changes["numbered_parts"] = True

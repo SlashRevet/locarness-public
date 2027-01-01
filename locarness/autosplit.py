@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 from typing import Any
 
@@ -79,9 +80,11 @@ def build_sub_accept_cmd(
             code_ref = bool(re.search(rf'`{re.escape(clean)}`|{re.escape(clean)}\s*\(|\b(?:def|class)\s+{re.escape(clean)}\b', source_goal))
             if clean not in source_goal or (clean.istitle() and clean.isalpha() and not code_ref) or _symbol_only_deferred(clean, source_goal):
                 continue
+        search_targets = " ".join(shlex.quote(r) for r in write_roots if r.strip()) or "."
         guards.append(
-            f'(grep -rqE "\\b{clean}\\b" . --exclude-dir=.git --exclude-dir=.locarness '
-            f'--exclude-dir=build --exclude-dir=rom || (echo "MISSING required symbol: {clean}" >&2; exit 1))'
+            f'(grep -rqE "\\b{clean}\\b" {search_targets} --exclude-dir=.git --exclude-dir=.locarness '
+            f'--exclude-dir=build --exclude-dir=rom --exclude-dir=tests --exclude-dir=tests_proof --exclude-dir=tests_regress '
+            f'|| (echo "MISSING required symbol: {clean}" >&2; exit 1))'
         )
     if not guards:
         return base_accept
@@ -100,19 +103,42 @@ def intermediate_accept_cmd(base_accept: str, final_gate: str = "") -> str:
 
 
 def _workspace_outline(ws: Path | None, roots: list[str]) -> str:
-    """Compact deterministic file + top-level symbol listing for `write_roots` (so autosplit sees real files)."""
+    """Compact deterministic file, top-level symbol, and intra-root dependency listing for `write_roots`."""
     if ws is None:
         return ""
     from .contracts import public_signatures
     from .workspace import files_under, read_text
+    files = sorted(files_under(ws, roots))[:20]
+    sources = {p.relative_to(ws).as_posix(): (read_text(p) or "") for p in files}
+    stems = {Path(rel).stem: rel for rel in sources if rel.endswith(".py") and Path(rel).stem != "__init__"}
+    importers: dict[str, list[str]] = {rel: [] for rel in sources}
+    for rel, src in sources.items():
+        if not rel.endswith(".py"):
+            continue
+        for stem, target in stems.items():
+            if target != rel and re.search(rf"(?:from\s+\.?[\w.]*{re.escape(stem)}\s+import|\bimport\s+[\w., ]*\b{re.escape(stem)}\b)", src):
+                importers[target].append(rel)
     lines: list[str] = []
-    for p in sorted(files_under(ws, roots))[:20]:
+    for p in files:
         rel = p.relative_to(ws).as_posix()
-        src = read_text(p) or ""
+        src = sources[rel]
         syms = [s.name for s in public_signatures(src).values() if s.kind in ("class", "function")][:8] if p.suffix == ".py" else []
         sym_txt = f" — {', '.join(syms)}" if syms else ""
-        lines.append(f"  - {rel} ({len(src.splitlines())}L){sym_txt}")
+        used_by = f" [used by: {', '.join(importers[rel][:4])}]" if importers.get(rel) else ""
+        lines.append(f"  - {rel} ({len(src.splitlines())}L){sym_txt}{used_by}")
     return "\n".join(lines)
+
+
+_SLICING_ARCHETYPES = (
+    "Workflow Archetype Reference (pick the matching structure — NEVER use vague titles like 'Core' / 'Refinement'):\n"
+    "1. Pipeline / Dataflow Feature (producer -> consumer -> evaluator/caller): "
+    "Pass 1 builds data types + producer; Pass 2 wires EVERY downstream consumer/caller listed under `[used by: ...]` above; "
+    "Pass 3 handles edge cases, errors, and full verification.\n"
+    "2. New Operation on Existing State (e.g. copy/transform/cache/invalidation): "
+    "Pass 1 implements the pure helper/transform + signature; Pass 2 integrates into state/cache/callers and edge cases.\n"
+    "3. Surgical Bug Fix (existing behavior broken): "
+    "Pass 1 fixes the root-cause module; Pass 2 wires any affected callers/edge cases and verifies regressions.\n"
+)
 
 
 def propose_sub_slices(
@@ -135,8 +161,9 @@ def propose_sub_slices(
         f"- Required final symbols: {req_syms}\n"
         f"- Context: {(failure_summary or 'budget exhausted')[:600]}\n"
         f"{pw_block}{ref_block}\n"
+        f"{_SLICING_ARCHETYPES}\n"
         f"Split this ONE task into 2 to {max_parts} tiny, incremental passes:\n"
-        "- Assign 1-2 concrete files per pass from the target list above; when a task spans 3+ files (e.g. AST/tokenizer, parser, evaluator), use 3 passes instead of cramming 3+ files into Pass 2.\n"
+        "- Assign only the files that actually need changes for this specific task goal (leave already-working modules untouched); if the goal lives in 1 file, split by feature/method within that file rather than inventing work in other files.\n"
         "- Pass 1 implements and WIRES the first working vertical subset directly into existing entrypoints (NEVER invent standalone uncalled helpers).\n"
         "- Each later pass extends the wired code; across ALL passes combined, cover EVERY requirement in the goal (never drop evaluator, comparison, or consumer requirements).\n"
         "- Give each pass 1-2 `required_symbols` that are real public/required names from the task goal (NEVER invent throwaway names or `test_*` symbols in protected `tests/`).\n"

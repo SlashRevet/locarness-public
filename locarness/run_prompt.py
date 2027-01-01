@@ -17,6 +17,8 @@ from pathlib import Path
 
 from .actions import Action, describe
 from .blocks import one_liner
+from .feedback import clean_actions, clean_rules
+from .tool_labels import to_display_call
 from .fileview import LAST_RESORT_FILES, FileView
 from .refbook import ref_toc
 from .reply_forms import JSON_CLOSING, JSON_RULE
@@ -31,9 +33,20 @@ CHARS_PER_TOKEN = 3.0  # conservative; P0 measured ~3.6 for code-heavy prompts
 OPENING = "You are a careful software engineer working in a repository, one action at a time."
 
 
-def system_text(actions: list[Action], extra_rules: str = "", opening: str | None = None, reply_rule: str = JSON_RULE) -> str:
+def system_text(actions: list[Action], extra_rules: str = "", opening: str | None = None,
+                reply_rule: str = JSON_RULE, clean_feedback: bool = False) -> str:
     """The system message: an opening (ROLE-1 varies only this), the reply form's rule (D-201: JSON by default), actions,
     and rules. Hooks add actions and rule lines (frozen for the run)."""
+    if clean_feedback:
+        return f"""{opening or OPENING}
+
+{reply_rule}
+
+Actions:
+{describe(clean_actions(actions))}
+
+Rules:
+{clean_rules(actions, extra_rules)}"""
     return f"""{opening or OPENING}
 
 {reply_rule}
@@ -109,9 +122,10 @@ class PromptBuilder:
             if (line := self.view.collapse(s, s is steps[-1])) is not None:  # VIEW-1: an older read of a file shown whole
                 out.append(line)
                 continue
-            args = {k: (f"<{len(v)} chars>" if isinstance(v, str) and len(v) > 120 else v) for k, v in s.args.items()}
+            d_act, d_args = to_display_call(s.action, s.args, getattr(getattr(self, "cfg", None), "descriptive_tools", False))
+            args = {k: (f"<{len(v)} chars>" if isinstance(v, str) and len(v) > 120 else v) for k, v in d_args.items()}
             if s.n <= collapse_before and s is not steps[-1]:  # OUT-1: older steps shrink to one line; FEED-1-latest: never the latest (its answer is what the model asked for, READ-2, D-056; L3 on RustProject, 2026-10-12)
-                out.append(f"[{s.n}] {s.action or 'INVALID'} {json.dumps(args)[:100]} -> {one_liner(s.result) if s.result else ''}")
+                out.append(f"[{s.n}] {d_act or 'INVALID'} {json.dumps(args)[:100]} -> {one_liner(s.result) if s.result else ''}")
             else:
                 res = s.result
                 if latest_clip is not None and s is steps[-1]:
@@ -119,7 +133,7 @@ class PromptBuilder:
                         res = "(already shown in Current files above; use read_part for specific lines)"
                     else:
                         res = clip(res, latest_clip)
-                out.append(f"[{s.n}] note: {s.note}\n    action: {s.action or 'INVALID'} {json.dumps(args)}\n    result: {res}")
+                out.append(f"[{s.n}] note: {s.note}\n    action: {d_act or 'INVALID'} {json.dumps(args)}\n    result: {res}")
         return "\n\n".join(out)
 
     def files(self, clip_chars: int, max_files: int | None = None) -> str:

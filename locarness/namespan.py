@@ -230,4 +230,24 @@ def _code_chars(line: str) -> str:
     return _SKIP.sub(" ", line)
 
 
-__all__ = ["C_EXTS", "MEMBER_KINDS", "RUST_KINDS", "c_definitions", "c_span", "definitions", "is_private", "not_found", "occurrences", "rust_definitions", "rust_members", "rust_span"]
+def py_member_outline(source: str, start: int, end: int, limit: int = 24) -> str:
+    """Compact method / nested-def line-range outline inside lines `start..end` of a Python file."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return ""
+    items: list[str] = []
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            a, b = n.lineno, getattr(n, "end_lineno", n.lineno) or n.lineno
+            if a > start and b <= end:
+                items.append(f"{n.name} {a}-{b}")
+    if not items:
+        return ""
+    shown = ", ".join(items[:limit])
+    more = f" and {len(items) - limit} more" if len(items) > limit else ""
+    return f". Members inside {start}-{end}: {shown}{more}"
+
+
+__all__ = ["C_EXTS", "MEMBER_KINDS", "RUST_KINDS", "c_definitions", "c_span", "definitions", "is_private", "not_found", "occurrences", "py_member_outline", "rust_definitions", "rust_members", "rust_span"]

@@ -130,8 +130,9 @@ def detect_scope_block(
         if s.get("action") in ("read_file", "read_part"):
             target = ""
             try:
-                call = json.loads(s.get("call") or "{}")
-                target = _norm(str(call.get("path") or ""))
+                raw_c = json.loads(s.get("call") or "{}")
+                c_args = (raw_c.get("call") or {}).get("args") if isinstance(raw_c, dict) and isinstance(raw_c.get("call"), dict) else raw_c
+                target = _norm(str((c_args or {}).get("path") or ""))
             except Exception:
                 pass
             if not target:

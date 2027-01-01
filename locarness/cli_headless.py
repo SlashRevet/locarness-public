@@ -54,6 +54,7 @@ def add_parsers(sub) -> None:
     p.add_argument("--pre-walk-thinking", action="store_true", help="enable thinking mode ONLY for the 1-shot pre-walk pass (implies --pre-walk)")
     p.add_argument("--restarts", type=int, default=1, help="fresh-workspace restarts with Dead-Ends Ledger on non-accepted exit (default: 1; 0 = off)")
     p.add_argument("--no-repair", action="store_true", help="disable Phase 2 F-### AST-scoped repair & Self-Rescue on failure (default: enabled)")
+    p.add_argument("--no-self-rescue", action="store_true", help="skip try_local_self_rescue after repair retry cap")
     p.add_argument("--edge-audit", action="store_true", help="opt-in synthetic edge-case audit after accepted runs (default: off)")
     p.add_argument("--micro-cot", action="store_true", help="opt-in selective bounded inline reasoning on high-leverage steps (default: off)")
     p.add_argument("--hints", default="", help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
@@ -89,12 +90,13 @@ def _run_sub_slices(store, model, ws: Path, rc: RunConfig, subs: list[dict], *, 
         sid = store.add_item(f"{sub['title']} ({idx}/{len(subs)})", sub["goal"], primary=primary, accept=sub_accept, budget=sub_budget, author="user", hooks=sub_hooks)
         store.set_status(sid, "approved", note="autosplit sub-slice")
         sub_rc = RunConfig(**{**rc.__dict__, "accept_must_fail": False})
+        pre_sub = snapshot_workspace(ws)
         last = run_item(store, model, sid, ws, sub_rc, project=ws)
         if last.end_reason != "accepted":
-            if not getattr(last, "files_changed", None):
-                return last
             last = _recover_autosplit(store, model, ws, rc, sub, last, depth=depth + 1, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary)
         if last.end_reason != "accepted":
+            if last.end_reason == "blocked":
+                restore_workspace(ws, pre_sub)
             return last
     return last
 
@@ -125,16 +127,25 @@ def _recover_autosplit(store, model, ws: Path, rc: RunConfig, sdef: dict, out, *
         )
     if tri.action != "autosplit":
         return out
-    if tri.kind == "large_rewrite" and (rw := detect_large_rewrite(rows)) is not None:
+    multi_pkg = any((ws / r).is_dir() and len(list((ws / r).glob("*.py"))) > 1 for r in rc.write_roots)
+    if tri.kind == "large_rewrite" and (rw := detect_large_rewrite(rows)) is not None and not (rw.kind in ("write_thrash", "large_rewrite_refused") and multi_pkg):
         fmaps = {p: file_section_map(p, (ws / p).read_text(encoding="utf-8", errors="replace")) for p in rw.paths if (ws / p).is_file()}
         subs = build_deterministic_split(str(sdef.get("goal") or ""), rw, write_roots=list(sdef.get("write_roots") or rc.write_roots), accept_cmd=str(sdef.get("accept_cmd") or "true"), file_maps=fmaps)
     else:
         subs = propose_sub_slices(model, sdef, out.last_test or out.end_reason, max_parts=4, ref_toc_text=ref_toc(ws, ref_roots), ws=ws, prewalk_brief=prewalk_brief)
     if not subs:
         return out
+    from .ratchet import score_workspace, settle_if_worse
+    accept_cmd = str(sdef.get("accept_cmd") or "")
+    pre_snap = snapshot_workspace(ws)
+    pre_scored = score_workspace(ws, accept_cmd, hooks=hooks, sandbox=rc.sandbox)
     if snap is not None and not all(s.get("preserve_workspace") for s in subs):
         restore_workspace(ws, snap)
-    return _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or ""))
+    sub_out = _run_sub_slices(store, model, ws, rc, subs, depth=depth, max_depth=max_depth, ref_roots=ref_roots, budget=budget, hooks=hooks, primary=primary, source_goal=str(sdef.get("goal") or ""))
+    if sub_out.end_reason != "accepted" and pre_scored is not None:
+        if settle_if_worse(ws, pre_snap, pre_scored[0], accept_cmd, hooks=hooks, sandbox=rc.sandbox):
+            return out
+    return sub_out
 
 
 def _build_headless_config(args: argparse.Namespace, ws: Path) -> tuple[list[str], list[str], RunConfig]:
@@ -183,15 +194,29 @@ def _run_headless_repair(store, model, ws: Path, rc: RunConfig, args: argparse.N
         failed_out = SimpleNamespace(end_reason="edge_audit_failed", last_test=edge["output"], report={}, files_changed=getattr(out, "files_changed", []))
     elif getattr(args, "no_repair", False):
         return out
-    edge_snap = snapshot_workspace(ws) if out.end_reason == "accepted" else None
-    rep_sdef = {"title": sdef["title"], "write_roots": list(rc.write_roots), "accept_cmd": verify_cmd}
+    elif not getattr(out, "files_changed", None) and list(rc.write_roots) == ["."]:
+        return out
+    edge_snap = snapshot_workspace(ws)
+    from .ratchet import score_workspace, settle_if_worse
+    pre_scored = None if out.end_reason == "accepted" else score_workspace(ws, verify_cmd, hooks=list(getattr(args, "hooks", []) or []), sandbox=rc.sandbox)
+    rep_sdef = {
+        "title": sdef["title"],
+        "goal": sdef.get("goal", ""),
+        "write_roots": list(rc.write_roots),
+        "accept_cmd": verify_cmd,
+        "budget": getattr(args, "budget", 12),
+        "hooks": list(getattr(args, "hooks", []) or []),
+    }
     try:
-        rep = run_slice_repair(ws, store, model, rc, rep_sdef, failed_out, args.model, run_fn=run_item, escalate_fn=write_escalation_bundle)
+        rep = run_slice_repair(ws, store, model, rc, rep_sdef, failed_out, args.model, run_fn=run_item, escalate_fn=write_escalation_bundle, self_rescue=not getattr(args, "no_self_rescue", False))
     finally:
         cleanup_edge_audit(ws)
-    if edge_snap is not None and not rep["repaired"]:
-        restore_workspace(ws, edge_snap)
-    return rep["outcome"] if (rep["repaired"] or out.end_reason != "accepted") else out
+    if not rep["repaired"]:
+        if out.end_reason == "accepted" or pre_scored is None:
+            restore_workspace(ws, edge_snap)
+        else:
+            settle_if_worse(ws, edge_snap, pre_scored[0], verify_cmd, hooks=rep_sdef["hooks"], sandbox=rc.sandbox)
+    return rep["outcome"] if rep["repaired"] else out
 
 
 def _execute_attempt(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str], snap=None):
@@ -218,10 +243,12 @@ def _execute_attempt(store, model, ws: Path, rc: RunConfig, args: argparse.Names
 
 
 def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Namespace, prompt_text: str, roots: list[str], ref_roots: list[str], hooks: list[str], snap=None):
-    """Run headless attempts with Dead-Ends Ledger across restarts (default: 1 restart)."""
+    """Run headless attempts with Dead-Ends Ledger + Cross-Restart Best-Checkpoint Ratchet."""
+    from .ratchet import BestCheckpoint, ratchet_observe
     from .triage import dead_ends_notice
     restarts = max(0, int(getattr(args, "restarts", 1)))
-    dead_ends, out = "", None
+    dead_ends, out, best_out = "", None, None
+    best = BestCheckpoint(ws)
     for k in range(restarts + 1):
         if k > 0 and snap is not None:
             restore_workspace(ws, snap)
@@ -229,8 +256,14 @@ def _execute_headless(store, model, ws: Path, rc: RunConfig, args: argparse.Name
         out = _execute_attempt(store, model, ws, rc, args, req, roots, ref_roots, hooks, snap=snap)
         if out.end_reason == "accepted":
             return out
+        prev_best = best.best_score
+        ratchet_observe(best, args.accept, hooks=hooks, sandbox=rc.sandbox, label=f"attempt-{k + 1}")
+        if best.best_score != prev_best or best_out is None:
+            best_out = out
         rows = [dict(r) for r in store.run_steps(out.run_id)] if getattr(out, "run_id", None) else []
         dead_ends = dead_ends_notice(rows, out.end_reason, getattr(out, "last_test", "")) or dead_ends
+    if best.restore_if_regressed() and best_out is not None:
+        return best_out
     return out
 
 
@@ -260,7 +293,8 @@ def cmd_headless(args: argparse.Namespace, model_override=None) -> int:
             )
             esc_path = esc["bundle_path"]
         reverted = restore_workspace(ws, snap) if (out.end_reason != "accepted" and rollback_on_fail) else []
-        summary = getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
+        rep_dict = getattr(out, "report", None) or {}
+        summary = rep_dict.get("model_said") or getattr(out, "done_summary", "") or getattr(out, "last_test", "") or out.end_reason
         payload = {"ok": out.end_reason == "accepted", "end_reason": out.end_reason, "steps": out.steps, "summary": summary, "reverted": reverted, "escalation_report": esc_path}
         print(json.dumps(payload) if args.as_json else f"{out.end_reason} (steps={out.steps}): {summary}")
         return 0 if out.end_reason == "accepted" else 1

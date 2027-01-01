@@ -57,7 +57,16 @@ class ContinueTurn:
         return [*base, {"role": "assistant", "content": first.reasoning}, {"role": "user", "content": line}]
 
 
-STEP_TURNS: dict[str, StepTurns] = {"single": SingleTurn(), "continue": ContinueTurn()}
+class ContinueAllTurn(ContinueTurn):
+    """Follow-up for ANY length cutoff with reasoning and unparseable/empty JSON (rescues mid-JSON cutoffs too)."""
+
+    name = "continue_all"
+
+    def wants(self, first: Completion, data: object) -> bool:
+        return first.finish_reason == "length" and data is None and bool(first.reasoning.strip())
+
+
+STEP_TURNS: dict[str, StepTurns] = {"single": SingleTurn(), "continue": ContinueTurn(), "continue_all": ContinueAllTurn()}
 
 
 def step_turns(name: str) -> StepTurns:

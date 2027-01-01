@@ -9,7 +9,7 @@ here on its call alone (`is_noop`), so the varying answer does not hide a repeat
 """
 from __future__ import annotations
 
-from .editcheck import LANDED, Finding
+from .editcheck import LANDED, Finding, apply_edit
 
 PREFIX = "nothing changed"  # how every answer here begins; LOOP-5 and the offline studies read it
 REPLACE = "NOOP-REPLACE"
@@ -31,6 +31,10 @@ def noop_answer(name: str, args: dict, before: str | None, note: str) -> Finding
         return Finding(REPLACE, f"{PREFIX}: `new` is the same text as `old` ({_where(args['old'], before, args['path'])})."
                                 f"{_said(note)} Put the changed lines into `new`. A `replace` changes text where it is; to move "
                                 f"code, `old` must reach from where the code is to where it goes, or write the whole file.")
+    if name == "replace_lines" and before is not None:
+        after, _ = apply_edit(name, args, before)
+        if after is not None and after == before:
+            return Finding(REPLACE, f"{PREFIX}: lines {args['start_line']}-{args['end_line']} of {args['path']} already match `new`.{_said(note)}")
     if name == "write_file" and before is not None and before == args["content"]:
         lines = len(before.splitlines())
         missing = " If that change is still missing, it is not in `content` either." if note.strip() else ""

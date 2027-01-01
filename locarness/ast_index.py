@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import warnings
 import zlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -83,7 +84,9 @@ def _py_sig(node: ast.FunctionDef | ast.AsyncFunctionDef, name: str) -> str:
 
 def _index_python(rel: str, src: str) -> list[SymbolAnchor]:
     try:
-        tree = ast.parse(src)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            tree = ast.parse(src)
     except SyntaxError:
         return []
     out: list[SymbolAnchor] = []
@@ -237,11 +240,23 @@ def connection_map_lines(ws: Path, roots: list[str], focus_names: list[str] | No
     return lines
 
 
-def init_ast_anchors(ws: Path, roots: list[str] | None = None, *, god_line_threshold: int = DEFAULT_GOD_LINE_THRESHOLD) -> dict:
-    """Zero-LLM repository bootstrap: initializes `.locarness/` and writes `.locarness/ast_anchors.json`."""
+def init_ast_anchors(ws: Path, roots: list[str] | None = None, *, god_line_threshold: int = DEFAULT_GOD_LINE_THRESHOLD, force: bool = False) -> dict:
+    """Zero-LLM repository bootstrap: initializes `.locarness/` and writes `.locarness/ast_anchors.json` (cached when roots match)."""
     init_workspace(ws)
-    idx = index_workspace(ws, roots=roots, god_line_threshold=god_line_threshold)
+    cfg = load_config(ws)
+    scan_roots = roots if roots is not None else list(cfg.write_roots)
     out_path = ws / ANCHORS_FILE
+    if not force and (cached := load_ast_anchors(ws)) is not None and cached.get("roots") == scan_roots and cached.get("god_line_threshold") == god_line_threshold:
+        return {
+            "ok": True,
+            "workspace": str(ws),
+            "anchors_file": str(out_path),
+            "files_indexed": len(cached.get("files", {})),
+            "symbols_indexed": len(cached.get("symbols", [])),
+            "oversized_files": cached.get("oversized_files", []),
+            "cached": True,
+        }
+    idx = index_workspace(ws, roots=scan_roots, god_line_threshold=god_line_threshold)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(idx, indent=2) + "\n", encoding="utf-8")
     return {

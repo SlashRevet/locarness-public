@@ -68,7 +68,7 @@ class ReplyForm(Protocol):
     def rule(self) -> str: ...
     def closing(self) -> str: ...  # R-668: the user message's last line names the same form as the system message
     def continue_line(self) -> str: ...  # D-215: the user line of a continue turn (step_turns.py)
-    def schema(self, actions: list[Action]) -> dict | None: ...
+    def schema(self, actions: list[Action], *, note_max_length: int = 350) -> dict | None: ...
     def read(self, text: str, actions: list[Action]) -> tuple[Any | None, str | None]: ...
     def repair(self, error: str) -> str: ...
 
@@ -88,8 +88,8 @@ class JsonForm:
     def continue_line(self) -> str:
         return JSON_CONTINUE
 
-    def schema(self, actions: list[Action]) -> dict | None:
-        return action_schema(actions)
+    def schema(self, actions: list[Action], *, note_max_length: int = 350) -> dict | None:
+        return action_schema(actions, note_max_length=note_max_length)
 
     def read(self, text: str, actions: list[Action]) -> tuple[Any | None, str | None]:
         return parse_json(text)
@@ -113,7 +113,7 @@ class TemplateForm:
     def continue_line(self) -> str:
         return TEMPLATE_CONTINUE
 
-    def schema(self, actions: list[Action]) -> dict | None:
+    def schema(self, actions: list[Action], *, note_max_length: int = 350) -> dict | None:
         return None
 
     def read(self, text: str, actions: list[Action]) -> tuple[Any | None, str | None]:

@@ -10,7 +10,9 @@ Labels start with `pl-` so product-loop runs never mix with the spike's.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+import threading
 
 from bench.kit import Project, hidden_text
 from bench.runner import BenchOptions, engine_facts, parse_overrides, run_bench_item, run_preflight, select_items, write_summary
@@ -55,6 +57,9 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--cfg", action="append", default=[], metavar="KEY=VALUE",
                     help="set a RunConfig field, repeatable, e.g. stall_repeats=3, cutoffs_per_run=2, list_dir_on_miss=true")
     ap.add_argument("--repair", action="store_true", help="Phase 2 opt-in: capture F-### on failure, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap")
+    ap.add_argument("--self-rescue", action=argparse.BooleanOptionalAction, default=defaults.self_rescue,
+                    help="run try_local_self_rescue after repair retry cap (default: on; --no-self-rescue to opt out)")
+    ap.add_argument("--edge-audit", action="store_true", help="opt-in synthetic edge-case audit after already-accepted runs (default: off)")
     ap.add_argument("--auto-split", action=argparse.BooleanOptionalAction, default=defaults.auto_split,
                     help="full-power triage + scope_heal + incremental autosplit on non-accepted attempts (default: on; --no-auto-split to opt out)")
     ap.add_argument("--split-first", action="store_true", help="start directly with incremental sub-slices before Attempt 1")
@@ -63,6 +68,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--hints", default=defaults.hints, help="optional path to external task hints (.toml or .md; also auto-loads .locarness/hints.toml)")
     ap.add_argument("--extensions", default="", help="comma-separated opt-in Item #11 extension specs")
     ap.add_argument("--commands", default="", help="optional path to Item #27 commands.toml (auto-enables `cmd_templates`)")
+    ap.add_argument("--workers", type=int, default=1, help="parallel item workers (default: 1; supports comma-separated --base-url endpoints)")
     return ap
 
 
@@ -83,7 +89,7 @@ def bench_options(a: argparse.Namespace, overrides: dict) -> BenchOptions:
                         context_tokens=context, max_output_tokens=cap, run_overrides=overrides,
                         budget_per_goal=a.budget_per_goal, regression_proofs=a.regression_proofs,
                         restarts=a.restarts, profiles=a.profiles, escalation=a.escalation, model_profile=a.model_profile,
-                        repair=a.repair, auto_split=a.auto_split, split_first=a.split_first,
+                        repair=a.repair, self_rescue=a.self_rescue, edge_audit=a.edge_audit, auto_split=a.auto_split, split_first=a.split_first,
                         pre_walk=a.pre_walk or a.pre_walk_thinking, pre_walk_thinking=a.pre_walk_thinking, hints=a.hints)
 
 
@@ -117,11 +123,45 @@ def preflight_args(a: argparse.Namespace) -> tuple:
 
 
 
-def build_model(a: argparse.Namespace) -> OpenAICompatModel:
+def build_model(a: argparse.Namespace, base_url: str | None = None) -> OpenAICompatModel:
     """The bench's model client from the parsed arguments; `--effort` reaches it only with `--thinking` (D-109)."""
     level = step_settings(a.model_profile).reasoning if a.model_profile else None  # REASONING-bench: D-215, the profile's level, no thinking switch
-    return OpenAICompatModel(a.model, a.base_url, thinking=None if level else a.thinking, reasoning=level,
+    return OpenAICompatModel(a.model, base_url or a.base_url, thinking=None if level else a.thinking, reasoning=level,
                              effort=a.effort if a.thinking else None, label=a.label)  # D-109: --effort reaches the model
+
+
+def parse_base_urls(raw: str) -> list[str]:
+    """Split comma-separated `--base-url` endpoints into a clean non-empty list."""
+    return [u.strip() for u in (raw or "").split(",") if u.strip()] or [DEFAULT_BASE_URL]
+
+
+def _execute_items(project: Project, items: list, a: argparse.Namespace, opts: BenchOptions, out: Path, config: dict, urls: list[str]) -> None:
+    lock = threading.Lock()
+    workers = max(1, int(getattr(a, "workers", 1)))
+    default_models = [build_model(a, u) for u in urls]
+
+    def _run_one(idx: int, item) -> None:
+        url = urls[idx % len(urls)]
+        chosen, record = model_for(project, item, a.model, url, a.label) if opts.profiles else (default_models[idx % len(urls)], {})
+        e = run_bench_item(project, item, chosen, opts, out)
+        if record:
+            e["profile"] = record
+        line = (f"{item.id}: {e['end_reason']:8} steps {e['steps']:2} (invalid {e['invalid_steps']}) "
+                f"{hidden_text(e)} regressions {len(e['regressions'])} {e['seconds']:7.1f}s"
+                + (f" t1 ready@{e['t1_ready_step']}" if "test_first" in opts.hooks else ""))
+        with lock:
+            write_summary(out, config, {item.id: e})
+            print(line, flush=True)
+
+    if workers == 1 or len(items) <= 1:
+        for idx, item in enumerate(items):
+            _run_one(idx, item)
+        return
+    with ThreadPoolExecutor(max_workers=min(workers, len(items))) as pool:
+        futs = [pool.submit(_run_one, idx, item) for idx, item in enumerate(items)]
+        for f in as_completed(futs):
+            f.result()
+
 
 def main() -> None:
     ap = build_parser()
@@ -137,18 +177,20 @@ def main() -> None:
         ap.error("--profiles chooses thinking per item (the default since R-335); --thinking sets it for every item: pass --no-profiles with --thinking, one or the other (D-112)")  # PROFILE-cli-mix
     if problem := model_profile_problem(a):
         ap.error(problem)
-    problem, note = run_preflight(*preflight_args(a))  # D-213: before the first model call
-    if note:
-        print(note)
-    if problem:
-        ap.error(problem)
+    urls = parse_base_urls(a.base_url)
+    for idx, u in enumerate(urls):
+        p_args = preflight_args(a) if len(urls) == 1 else (u, a.model)
+        problem, note = run_preflight(*p_args)  # D-213: before the first model call
+        if note and idx == 0:
+            print(note)
+        if problem:
+            ap.error(problem)
     project = Project()
     items = select_items(project, a.items, a.set, TIERS[a.tier])
     opts = bench_options(a, overrides)
-    model = build_model(a)
     out = RUNS / a.label
     out.mkdir(parents=True, exist_ok=True)
-    engine, engine_notice = engine_facts(a.base_url, a.model, out)  # D-213's amendment: the engine of this set, read once before its first item
+    engine, engine_notice = engine_facts(urls[0], a.model, out)  # D-213's amendment: the engine of this set, read once before its first item
     if engine_notice:
         print(engine_notice)
     config = {"loop": "product", "model": a.model, "thinking": "per item" if a.profiles else ("on" if a.thinking else "off"), "budget": opts.budget,
@@ -161,15 +203,7 @@ def main() -> None:
               **({"escalation": a.escalation} if a.escalation != "same" else {}),
               **({"engine": engine} if engine else {}),
               "regression_proofs": a.regression_proofs}  # always recorded: the effective value, so a readout can check the arm
-    for item in items:
-        chosen, record = model_for(project, item, a.model, a.base_url, a.label) if opts.profiles else (model, {})
-        e = run_bench_item(project, item, chosen, opts, out)
-        if record:
-            e["profile"] = record
-        write_summary(out, config, {item.id: e})
-        print(f"{item.id}: {e['end_reason']:8} steps {e['steps']:2} (invalid {e['invalid_steps']}) "
-              f"{hidden_text(e)} regressions {len(e['regressions'])} {e['seconds']:7.1f}s"
-              + (f" t1 ready@{e['t1_ready_step']}" if "test_first" in opts.hooks else ""), flush=True)
+    _execute_items(project, items, a, opts, out, config, urls)
 
 
 if __name__ == "__main__":

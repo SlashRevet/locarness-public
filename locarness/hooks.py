@@ -84,6 +84,9 @@ class Hook:
     def checks(self, action: str) -> list[Check]:
         return []
 
+    def on_check(self, label: str, code: int, output: str) -> None:
+        pass
+
     def after_accept(self, files: list[str]) -> str | None:
         return None
 
@@ -139,6 +142,10 @@ class HookSet:
 
     def checks(self, action: str, before: bool) -> list[Check]:
         return [c for h in self.hooks for c in h.checks(action) if c.before == before]
+
+    def on_check(self, label: str, code: int, output: str) -> None:
+        for h in self.hooks:
+            h.on_check(label, code, output)
 
     def after_accept(self, files: list[str]) -> str | None:
         return next((v for h in self.hooks if (v := h.after_accept(files))), None)

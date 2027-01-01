@@ -23,7 +23,12 @@ GREP_ACTION = Action(
     "search text files in the workspace for a substring (returns up to 15 `file:line: snippet` hits)",
     {"pattern": "string", "path": "string"},
 )
-EDITS = {"write_file", "append_file", "replace"}
+REPLACE_LINES_ACTION = Action(
+    "replace_lines",
+    "replace lines start_line..end_line (1-based, inclusive) in a writable file with `new` (use line numbers shown in Current files / read_part; no need to copy old text)",
+    {"path": "string", "start_line": "integer", "end_line": "integer", "new": "string"},
+)
+EDITS = {"write_file", "append_file", "replace", "replace_lines"}
 
 
 @dataclass
@@ -79,6 +84,13 @@ class RunConfig:
     auto_think: bool = False  # Item #26: deterministic on-the-fly Think-ON flip on edit-thrash over the same failing test
     extensions: list[str] = field(default_factory=list)  # Item #11: opt-in extension specs (built-in add-ons, entry points, .py plugins)
     commands_file: str = ""  # Item #27: optional path to commands.toml (auto-enables `cmd_templates` extension)
+    enable_replace_lines: bool = False  # opt-in line-range edit action (`replace_lines`) + numbered lines (avoids copying `old`)
+    max_consecutive_timeouts: int = 3  # consecutive test timeouts (exit 124/137) before tripping a blocked circuit breaker (0 = off)
+    max_consecutive_noops: int = 0  # consecutive nothing-changed no-op edits before tripping a blocked circuit breaker (0 = off)
+    clean_feedback: bool = False  # Backlog #34.1 Arm A: universal Step-0/progress/regression check digests, live goal tail, dynamic Rules, jargon-free notices
+    auto_think_max_tokens: int = 0  # cap max_tokens on dynamic auto_think steps (0 = use max_output_tokens; e.g. 3072 kills 35k-char cutoffs)
+    note_max_length: int = 350  # JSON schema maxLength for `note` (350 kills 9B No-Think rambles; ~700 gives 27B room for inline traces)
+    descriptive_tools: bool = False  # Backlog #34.1 Arm B: self-evident "Labeled Showcase" tool & arg names (reversibly aliased)
 
     @property
     def sandbox(self) -> dict:

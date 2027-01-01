@@ -213,24 +213,27 @@ def record_repair_attempt(ws: Path, failure_id: str, *, diff: str, error_output:
     return rec
 
 
-def build_repair_brief(ws: Path, record: dict, *, original_goal: str = "", max_goal_chars: int = 8000) -> str:
-    """Construct a focused scoped-repair brief containing ONLY failing AST slices + immutable `F-###` contract."""
-    ctx = slice_ast_context(ws, record.get("anchors") or record.get("touched_files", []), hops=1, max_chars=8000)
+def build_repair_brief(ws: Path, record: dict, *, original_goal: str = "", max_goal_chars: int = 1800, max_ast_chars: int = 1800) -> str:
+    """Construct a compact, refreshed scoped-repair brief (latest attempt error + focused AST slice + immutable contract)."""
+    ctx = slice_ast_context(ws, record.get("anchors") or record.get("touched_files", []), hops=1, max_chars=max_ast_chars)
     parts = [
         f"SCOPED REPAIR FOR {record['id']} ({record['slice_title']})",
         f"Edge case: {record['edge_case']}",
         f"Immutable verification gate: `{record['verification_cmd']}`",
         f"Violated decisions: {', '.join(record['violated_decisions']) or '(none)'}",
-        "Failing assertion diff:\n" + record["assertion_diff"],
+        "Failing assertion diff:\n" + str(record["assertion_diff"])[:1000],
     ]
+    attempts = record.get("attempts") or []
+    if len(attempts) > 1 and (latest_err := str(attempts[-1].get("error") or "").strip()):
+        parts.append(f"Latest attempt error (try {attempts[-1].get('attempt', len(attempts) - 1)}):\n" + latest_err[-1200:])
     if original_goal.strip():
         parts.append("Original slice specification (preserve all requirements):\n" + original_goal.strip()[:max_goal_chars])
     if ctx["snippets"]:
         parts.append("Target AST slice:\n" + "\n\n".join(f"### {s['anchor']} ({s['lines']})\n```\n{s['code']}\n```" for s in ctx["snippets"]))
     if ctx["callers_1hop"]:
-        parts.append("1-hop callers:\n" + "\n".join(f"- {c}" for c in ctx["callers_1hop"][:10]))
+        parts.append("1-hop callers:\n" + "\n".join(f"- {c}" for c in ctx["callers_1hop"][:8]))
     if ctx["callees_1hop"]:
-        parts.append("1-hop callees:\n" + "\n".join(f"- {c}" for c in ctx["callees_1hop"][:10]))
+        parts.append("1-hop callees:\n" + "\n".join(f"- {c}" for c in ctx["callees_1hop"][:8]))
     return "\n\n".join(parts)
 
 
@@ -294,7 +297,7 @@ from .repair_adapt import (
 
 
 def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, chosen_coder: str,
-                     *, run_fn, escalate_fn, max_retries: int = MAX_REPAIR_RETRIES) -> dict:
+                     *, run_fn, escalate_fn, max_retries: int = MAX_REPAIR_RETRIES, self_rescue: bool = True) -> dict:
     """Capture `F-###`, run bounded AST-scoped repair (1..2 tries, immutable contract), promote or escalate."""
     step_rows = store.run_steps(failed_out.run_id) if getattr(failed_out, "run_id", None) else []
     step_results = [str(r["result"] or "") for r in step_rows]
@@ -308,10 +311,11 @@ def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, ch
         adapted.append(f"widened_write_roots:{','.join(widened)}")
     if is_dataclass(repair_rc) and not isinstance(repair_rc, type) and hasattr(repair_rc, "accept_must_fail"):
         repair_rc = replace(repair_rc, accept_must_fail=False)
-    repair_hooks = ["prove", "minimap"] if (ws / "tests_proof").is_dir() else ["minimap"]
+    default_hooks = ["prove", "minimap"] if (ws / "tests_proof").is_dir() else ["minimap"]
+    repair_hooks = list(slice_def["hooks"]) if slice_def.get("hooks") is not None else default_hooks
     resume_note = build_checkpoint_resume_note(ws, loop_info)
 
-    real_err = extract_last_test_output(step_rows, failed_out.last_test or str(failed_out.report.get("summary") or failed_out.end_reason))
+    real_err = extract_last_test_output(step_rows, failed_out.last_test or str(failed_out.report.get("model_said") or failed_out.report.get("summary") or failed_out.end_reason))
     snaps = extract_last_written_snapshots(step_rows, list(slice_def["write_roots"])) or snapshot_touched_files(ws, list(slice_def["write_roots"]))
     rec = capture_failure(
         ws, slice_title=slice_def["title"], touched_files=list(slice_def["write_roots"]),
@@ -319,36 +323,31 @@ def run_slice_repair(ws: Path, store, model, rc, slice_def: dict, failed_out, ch
         model_info={"coder": chosen_coder, "context_tokens": getattr(rc, "context_tokens", None), "adapted": adapted},
         original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""), file_snapshots=snaps,
     )
-    fid = rec["id"]
-    last_out = failed_out
+    fid, last_out = rec["id"], failed_out
+    from .ratchet import BestCheckpoint, ratchet_observe
+    best, sb = BestCheckpoint(ws), getattr(repair_rc, "sandbox", {})
+    ratchet_observe(best, slice_def["accept_cmd"], hooks=repair_hooks, sandbox=sb, label="pre-repair")
     for attempt_no in range(1, rec["max_retries"] + 1):
         brief = build_repair_brief(ws, rec, original_goal=str(slice_def.get("goal") or slice_def.get("body") or "")) + resume_note
-        item_id = store.add_item(
-            f"Repair {fid} (try {attempt_no}): {slice_def['title']}",
-            brief,
-            primary="slice",
-            accept=slice_def["accept_cmd"],
-            budget=max(8, int(slice_def.get("budget") or getattr(rc, "budget", 12))),
-            author="user",
-            hooks=repair_hooks,
-        )
+        item_id = store.add_item(f"Repair {fid} (try {attempt_no}): {slice_def['title']}", brief, primary="slice", accept=slice_def["accept_cmd"], budget=max(8, int(slice_def.get("budget") or getattr(rc, "budget", 12))), author="user", hooks=repair_hooks)
         store.set_status(item_id, "approved", note=f"scoped repair {fid} try {attempt_no}")
         last_out = run_fn(store, model, item_id, ws, repair_rc, project=ws)
         passed = last_out.end_reason == "accepted"
         rep_rows = store.run_steps(last_out.run_id) if getattr(last_out, "run_id", None) else []
         rep_err = extract_last_test_output(rep_rows, last_out.last_test or last_out.end_reason)
         rep_snaps = extract_last_written_snapshots(rep_rows, list(slice_def["write_roots"])) or None
-        rec = record_repair_attempt(
-            ws, fid, diff="", error_output=rep_err,
-            passed=passed, verification_cmd=slice_def["accept_cmd"], file_snapshots=rep_snaps,
-        )
+        rec = record_repair_attempt(ws, fid, diff="", error_output=rep_err, passed=passed, verification_cmd=slice_def["accept_cmd"], file_snapshots=rep_snaps)
         if passed:
-            promo = promote_regression(ws, fid, root_cause=f"Fixed in scoped repair attempt {attempt_no}")
-            return {"repaired": True, "failure_id": fid, "outcome": last_out, "promotion": promo, "adapted": adapted}
+            return {"repaired": True, "failure_id": fid, "outcome": last_out, "promotion": promote_regression(ws, fid, root_cause=f"Fixed in scoped repair attempt {attempt_no}"), "adapted": adapted}
+        ratchet_observe(best, slice_def["accept_cmd"], hooks=repair_hooks, sandbox=sb, label=f"try-{attempt_no}")
+        best.restore_best()
     esc = escalate_fn(ws, fid)
-    from .escalation import try_local_self_rescue
-    if rescued := try_local_self_rescue(ws, store, model, repair_rc, slice_def, rec, esc, run_fn=run_fn, build_brief_fn=build_repair_brief, promote_fn=promote_regression, repair_hooks=repair_hooks, adapted=adapted):
-        return rescued
+    if self_rescue:
+        from .escalation import try_local_self_rescue
+        if rescued := try_local_self_rescue(ws, store, model, repair_rc, slice_def, rec, esc, run_fn=run_fn, build_brief_fn=build_repair_brief, promote_fn=promote_regression, repair_hooks=repair_hooks, adapted=adapted):
+            return rescued
+        ratchet_observe(best, slice_def["accept_cmd"], hooks=repair_hooks, sandbox=sb, label="self-rescue")
+        best.restore_best()
     return {"repaired": False, "failure_id": fid, "outcome": last_out, "escalation": esc, "adapted": adapted}
 
 

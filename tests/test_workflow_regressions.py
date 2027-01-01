@@ -214,3 +214,111 @@ def test_fileview_keeps_read_ref_and_extension_reads_and_hook_hides_actions(tmp_
         store.close()
     finally:
         REGISTRY.pop("hide_test", None)
+
+
+def test_replace_lines_applies_strips_gutters_and_detects_noop():
+    from locarness.editcheck import apply_edit
+    from locarness.noop import noop_answer
+
+    src = "a = 1\nb = 2\nc = 3\n"
+    after, msg = apply_edit("replace_lines", {"path": "x.py", "start_line": 2, "end_line": 2, "new": "2│ b = 20"}, src)
+    assert after == "a = 1\nb = 20\nc = 3\n"
+    assert "replaced lines 2-2" in msg
+    # No-op detection
+    noop = noop_answer("replace_lines", {"path": "x.py", "start_line": 2, "end_line": 2, "new": "b = 2"}, src, "update b")
+    assert noop is not None and "already match" in noop.text
+    # Out-of-range refusal
+    bad, err = apply_edit("replace_lines", {"path": "x.py", "start_line": 5, "end_line": 6, "new": "z = 0"}, src)
+    assert bad is None and "invalid line range" in err
+
+
+def test_faulthandler_frame_extracts_python_hang_lines_only():
+    from locarness.sandbox import faulthandler_frame
+
+    raw = (
+        "Fatal Python error: Aborted\n\n"
+        "Current thread 0x7f1234 [python3] (most recent call first):\n"
+        '  File "/workspace/sheet/parser.py", line 114 in parse_args\n'
+        '  File "/workspace/tests/test_e09.py", line 22 in test_sum\n\n'
+        "Current thread's C stack trace (most recent call first):\n"
+        '  Binary file "/usr/lib/libc.so.6"\n'
+    )
+    frame = faulthandler_frame(raw)
+    assert "sheet/parser.py" in frame and "line 114 in parse_args" in frame
+    assert "C stack trace" not in frame and "libc.so.6" not in frame
+
+
+def test_dedup_read_never_stamps_too_big_refusal():
+    from types import SimpleNamespace
+    from locarness.run_actions import RunActions
+
+    ra = RunActions()
+    ra.steps = [
+        SimpleNamespace(action="read_file", args={"path": "big.py"}, result="big.py has 400 lines (16196 chars), too big to show whole; use read_part"),
+        SimpleNamespace(action="read_file", args={"path": "big.py"}, result=""),
+    ]
+    out = "big.py has 400 lines (16196 chars), too big to show whole; use read_part"
+    assert ra._dedup_read("read_file", {"path": "big.py"}, out) == out
+
+
+def test_consecutive_timeout_circuit_breaker_blocks_at_three():
+    from types import SimpleNamespace
+    from locarness.run_actions import RunActions
+    from locarness.run_types import RunConfig
+
+    ra = RunActions()
+    ra.cfg = RunConfig(max_consecutive_timeouts=3)
+    ra.consecutive_timeouts = 3
+    res, end = ra._loop5("exit 124", None, None)
+    assert end == "blocked" and "TIMEOUT-CIRCUIT" in res
+
+
+def test_post_error_blindness_alert_and_auto_think_trigger():
+    from types import SimpleNamespace
+    from locarness.triage import post_error_tail, should_auto_think
+
+    s1 = SimpleNamespace(action="replace", args={"path": "a.py"}, result="nothing changed: `new` is the same text as `old`")
+    s2 = SimpleNamespace(action="replace", args={"path": "a.py"}, result="nothing changed: `new` is the same text as `old`")
+    assert "ALERT:" in post_error_tail([s1, s2]) and "(noop)" in post_error_tail([s1, s2])
+    assert should_auto_think([s1, s2], SimpleNamespace(_checks=[])) is True
+
+
+def test_stuck_file_nudge_fires_only_when_other_files_untouched():
+    from types import SimpleNamespace
+    from locarness.triage import stuck_file_nudge
+
+    steps = [
+        SimpleNamespace(action="replace", args={"path": "sheet/tokens.py"}, result="replaced in sheet/tokens.py"),
+        SimpleNamespace(action="replace", args={"path": "sheet/tokens.py"}, result="replaced in sheet/tokens.py"),
+        SimpleNamespace(action="replace", args={"path": "sheet/tokens.py"}, result="replaced in sheet/tokens.py"),
+    ]
+    nudge = stuck_file_nudge(steps, ["sheet/tokens.py", "sheet/parser.py", "sheet/evaluate.py"], red=True)
+    assert "MULTI-FILE NOTE" in nudge and "sheet/parser.py" in nudge
+    assert stuck_file_nudge(steps + [steps[-1]], ["sheet/tokens.py", "sheet/parser.py"], red=True) == ""
+    assert stuck_file_nudge(steps, ["sheet/tokens.py"], red=True) == ""
+
+
+def test_outside_roots_refusal_detects_code_stuffed_into_path():
+    from locarness.run_actions import outside_roots_refusal
+
+    msg = outside_roots_refusal(["sheet"], "    def dependents(self, ref):\n        pass")
+    assert "invalid path:" in msg and "not source code" in msg
+    assert outside_roots_refusal(["sheet"], "tests/test_x.py").startswith("only files under sheet")
+
+
+def test_edge_audit_filters_broken_generated_test_even_when_mixed_with_fail():
+    from locarness.edge_audit import classify_edge_result
+
+    mixed = (
+        "======================================================================\n"
+        "FAIL: test_one (_edge_audit_tests.EdgeAuditTests)\n"
+        "AssertionError: 1 != 2\n"
+        "======================================================================\n"
+        "ERROR: test_two (_edge_audit_tests.EdgeAuditTests)\n"
+        '  File "/workspace/_edge_audit_tests.py", line 18, in test_two\n'
+        "    x = Sheet()\n"
+        "NameError: name 'Sheet' is not defined\n"
+    )
+    assert classify_edge_result(1, mixed) == "harness_error"
+
+

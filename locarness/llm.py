@@ -140,8 +140,10 @@ class OpenAICompatModel:
 
     def with_profile(self, thinking: bool, effort: str | None, name: str) -> "OpenAICompatModel":
         """The same server and model under another profile (D-117: a later attempt with thinking), sharing the connection."""
+        if self.reasoning is not None:
+            return self  # BUG-14: preserve reasoning-level profiles (e.g. gpt-oss-20b) without injecting Qwen thinking switches
         return OpenAICompatModel(self.model, self.base_url, thinking=thinking, effort=effort if thinking else None,
-                                 label=f"{self.label}/{name}", api_key=self.api_key, http=self._http)  # no `reasoning`: a profile that sets one has no thinking escalation (config.py)
+                                 label=f"{self.label}/{name}", api_key=self.api_key, http=self._http)
 
     def complete(
         self,

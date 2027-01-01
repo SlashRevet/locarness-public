@@ -308,7 +308,7 @@ def _run_slice_loop(
             s["write_roots"] = s_roots
             rc = replace(base_rc, write_roots=s_roots, show_roots=None, list_roots=list(base_cfg.write_roots))
             if s.get("test_timeout"):
-                rc = replace(rc, sandbox={**rc.sandbox, "timeout": int(s["test_timeout"])})
+                rc = replace(rc, test_timeout=int(s["test_timeout"]))
             if ctx_override:
                 rc = replace(rc, context_tokens=ctx_override)
             out = run_item(store, model, item_id, ws, rc, project=ws)

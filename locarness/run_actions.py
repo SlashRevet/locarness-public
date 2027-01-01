@@ -6,27 +6,31 @@ from pathlib import Path
 
 from .editcheck import apply_edit, edit_hints, refusal
 from .editplace import closest_place, named_places, short_file_hint
+from .feedback import auto_test_header, check_block, grep_workspace, noop_check_header, post_edit_hunk, returned_header, with_python_locals
 from .noop import PREFIX, is_noop, noop_answer, own_answer, own_resend, resend_line
 from .find_symbol import find_symbol
+from .ratchet import BestCheckpoint, is_syntax_only_cmd, make_score
 from .refbook import read_ref
 from .rewrite_split import large_rewrite_refusal
 from .run_types import EDITS, RunRefused, StepView
-from .sandbox import clip, run_in_sandbox
-from .testhistory import newly_red
-from .testreport import FALLBACK_CHARS, digest, failure_lines, failures
+from .sandbox import clip, faulthandler_frame, run_in_sandbox
+from .tool_labels import label_for
+from .triage import stuck_file_nudge
+from .testreport import FALLBACK_CHARS
 from .workspace import read_text
 
 GREEN_LINE = "GREEN-1: the tests were fully green twice in a row; this counts as done"
 GREEN_SUMMARY = "GREEN-1: an identical, fully green test run repeated; taken as done by the harness"
-LOOP_LINE = "LOOP: the files are now exactly as they were after step {n}. Run the tests and read the actual error before editing again."
 STALL_LINE = "D-095: LOOP-5 would end the run on files never found red; the harness tried done first"
 STALL_SUMMARY = "D-095: a stall on files not known red; the acceptance passed, taken as done by the harness"
 REPEAT_READ_PREFIX = "Already read this exact"
+_TIMEOUT_HINT = "\nKILLED/TIMEOUT (exit {code}): code hung, hit an infinite loop, or OOM'd — check while-loops / recursion termination in the file you just edited."
 
 
 def outside_roots_refusal(write_roots: list[str], rel: str) -> str:
-    """The loop's answer to a write outside the write roots. A function of its own so that D-212's reader of a run's refused writes
-    compares a stored result with this text instead of parsing a path out of it."""
+    """The loop's answer to a write outside the write roots (or source code stuffed into `path`)."""
+    if "\n" in rel or "def " in rel or "class " in rel:
+        return f"invalid path: `path` must be a short file path under {', '.join(write_roots)} (not source code; put code in `new` or `content`)"
     return f"only files under {', '.join(write_roots)} may be changed, not {rel!r}"
 
 
@@ -43,6 +47,11 @@ class RunActions:
                 return outside_roots_refusal(self.write_roots, rel)
         return p
 
+    def _ratchet(self) -> BestCheckpoint:
+        if not hasattr(self, "ratchet"):
+            self.ratchet = BestCheckpoint(self.ws)
+        return self.ratchet
+
     def _accept0(self) -> None:
         """ACCEPT-0 (D-039): the acceptance must fail before the work starts, or the item proves nothing."""
         r = run_in_sandbox(self.accept, self.ws, timeout=self.cfg.test_timeout, **self.cfg.sandbox)
@@ -54,10 +63,16 @@ class RunActions:
                 f"ACCEPT-0: `{self.accept}` already passes before the run ({ev}): the item is done already "
                 "or its acceptance test proves nothing. Sharpen the acceptance command first."
             )
+        acc_ids = self.lang.failure_ids(r.output)
+        self.history.record_label("tests", 0, acc_ids)
+        if not is_syntax_only_cmd(self.accept):
+            score, ids = make_score(r.exit_code, r.output, self.lang)
+            self._ratchet().seed(score, label="step-0", baseline_failing=ids)
 
     def _run_cmd(self, cmd: str, label: str, step_id: str | None) -> tuple[int, str]:
         """Run one check in the sandbox and record it as evidence."""
-        r = run_in_sandbox(cmd, self.ws, timeout=getattr(self, "_test_timeout", self.cfg.test_timeout), **self.cfg.sandbox)
+        run_cmd = with_python_locals(cmd) if self.cfg.clean_feedback else cmd
+        r = run_in_sandbox(run_cmd, self.ws, timeout=getattr(self, "_test_timeout", self.cfg.test_timeout), **self.cfg.sandbox)
         ev = self.store.add_record(
             "EV", f"{label} {self.item_id}: exit {r.exit_code}", f"$ {cmd}\n{clip(r.output, 4000)}",
             domains=[self.primary], author="code", step_id=step_id,
@@ -74,22 +89,34 @@ class RunActions:
         self.edits_since_test = 0
         previous = self.history.previous()  # D-095 step B: failures not failing at the run's previous check come first
         since = self._since(previous)
-        lang = self.lang  # D-108: the run's language reads the output (unittest or cargo)
-        text = lang.digest(code, out, newly=newly_red(lang.failure_ids(out), previous), since=since)
-        failing, lines = lang.failure_ids(out), lang.failure_lines(out)
-        if code in (124, 137):
-            text += f"\nKILLED/TIMEOUT (exit {code}): code hung, hit an infinite loop, or OOM'd — check while-loops / recursion termination in the file you just edited."
-        for check in ([] if code in (124, 137) else self.hooks.checks(action, before=False)):
+        lang, clean = self.lang, self.cfg.clean_feedback
+        text, acc_ids = check_block(lang, self.history, len(self.steps), code, out, None, self.accept, previous, since, clean)
+        failing, lines = list(acc_ids), lang.failure_lines(out)
+        acc_code = code
+        extra_raw: list[tuple[str, int, str]] = []
+        timed = code in (124, 137)
+        if timed:
+            text += _TIMEOUT_HINT.format(code=code) + faulthandler_frame(out)
+        for check in ([] if timed else self.hooks.checks(action, before=False)):
             c_code, c_out = self._run_cmd(check.cmd, check.label, step_id)
-            text += "\n\n" + lang.digest(c_code, c_out, check.label, check.cmd, newly_red(lang.failure_ids(c_out), previous), since)
-            failing += lang.failure_ids(c_out)
+            extra_raw.append((check.label, c_code, c_out))
+            self.hooks.on_check(check.label, c_code, c_out)
+            block, c_ids = check_block(lang, self.history, len(self.steps), c_code, c_out, check.label, check.cmd, previous, since, clean)
+            text += "\n\n" + block
+            failing += c_ids
             lines += lang.failure_lines(c_out)
             if c_code != 0 and code == 0:
                 code, self.last_test = c_code, f"{check.label} failed"
             if c_code in (124, 137):
-                text += f"\nKILLED/TIMEOUT (exit {c_code}): code hung, hit an infinite loop, or OOM'd — check while-loops / recursion termination in the file you just edited."
+                timed = True
+                text += _TIMEOUT_HINT.format(code=c_code) + faulthandler_frame(c_out)
                 break
+        self.consecutive_timeouts = (getattr(self, "consecutive_timeouts", 0) + 1) if timed else 0
         self.history.record(len(self.steps), self._state(), code == 0, failing, lines)  # D-095, D-100
+        if not timed and not is_syntax_only_cmd(self.accept):
+            rat = self._ratchet()
+            score, _ = make_score(acc_code, out, lang, extra_checks=extra_raw, baseline_failing=rat.baseline_failing)
+            rat.observe(score, label=f"step-{len(self.steps)}")
         return code, text
 
     def _since(self, previous) -> str:
@@ -140,7 +167,7 @@ class RunActions:
             return self._edit(name, args, step_id)
         if name == "run_tests":
             code, out = self._test(step_id)
-            if code == 0 and self.cfg.green_repeat_done and self._green_repeat(out):
+            if code == 0 and self.cfg.green_repeat_done and not is_syntax_only_cmd(self.accept) and self._green_repeat(out):
                 return self._green_done(step_id, out)
             return out, None
         if name == "done":
@@ -155,8 +182,9 @@ class RunActions:
         return f"unknown action {name}", None
 
     def _dedup_read(self, name: str, args: dict, out: str) -> str:
+        if "too big to show whole" in out: return out
         for prev in reversed(self.steps[-3:-1]):
-            if not prev.action or (prev.action in EDITS and (prev.result.startswith(("replaced in ", "wrote ", "appended ")) or "occurs 0 times" in prev.result)):
+            if not prev.action or (prev.action in EDITS and (prev.result.startswith(("replaced in ", "replaced lines ", "wrote ", "appended ")) or "occurs 0 times" in prev.result)):
                 break
             if prev.action == name and prev.args == args:
                 target = args.get("path", "") + (f" ({args['part']})" if "part" in args else "")
@@ -166,9 +194,7 @@ class RunActions:
         return out
 
     def _edit(self, name: str, args: dict, step_id: str) -> tuple[str, str | None]:
-        """One edit: the path and hook checks, NOOP-1, then D-098: the new text is built first; an edit that would leave
-        a parsing Python file unparseable is not applied (R-090), and a method the edit took out of its class while the
-        class still calls it is named in the result (the codes are counted on the step, never shown, R-083)."""
+        """One edit: path/hook checks, NOOP-1, syntax/name refusal (D-098), and post-edit hints."""
         p = self._path(args["path"], write=True)
         if isinstance(p, str):
             return p, None
@@ -179,14 +205,15 @@ class RunActions:
         if name == "write_file" and self.cfg.forbid_large_rewrite_lines > 0 and before is not None:
             n_lines = before.count("\n") + 1
             if n_lines >= self.cfg.forbid_large_rewrite_lines:
-                return large_rewrite_refusal(rel, before, n_lines), None
+                dt = self.cfg.descriptive_tools
+                return large_rewrite_refusal(rel, before, n_lines, write_act=label_for("write_file", dt), read_act=label_for("read_part", dt), replace_act=label_for("replace", dt), append_act=label_for("append_file", dt)), None
         if noop := noop_answer(name, args, before, self.steps[-1].note):  # not an edit: no circle, no LOOP-2 count (D-054)
             return self._noop(noop, name, args, step_id) + self._places(name, args, before, step_id, noop=True), None
         self.own_writes.add(rel)
         if name == "append_file" and before is None and p.is_file():  # not a text file: appended as before, nothing to check
             with p.open("a") as f:
                 f.write(args["content"])
-            return f"appended {len(args['content'].splitlines())} lines to {args['path']}" + self._after_edit(step_id), self._loop4()
+            return f"appended {len(args['content'].splitlines())} lines to {args['path']}" + self._after_edit(step_id, rel), self._loop4()
         after, result = apply_edit(name, args, before)
         if after is None:
             return result + (self._places(name, args, before, step_id) if "occurs 0 times" in result else ""), None
@@ -199,7 +226,9 @@ class RunActions:
         found = edit_hints(before, after, rel, ws=self.ws)
         for f in found:
             self._count(step_id, f)
-        return result + "".join("\n" + f.text for f in found) + self._after_edit(step_id), self._loop4()
+        after_notes = self._after_edit(step_id, rel)
+        hunk = post_edit_hunk(before, after, rel) if (self.cfg.clean_feedback and name == "replace" and "Automatic test check" not in after_notes) else ""
+        return result + hunk + "".join("\n" + f.text for f in found) + after_notes, self._loop4()
 
     def _noop(self, noop, name: str, args: dict, step_id: str | None) -> str:
         """NOOP-1 / D-099 / D-100 / D-104: answer no-op edits and always surface current test failures when enabled."""
@@ -207,11 +236,11 @@ class RunActions:
         if (own := own_resend(name, args, self.steps[:-1])) is not None:
             if self.history.latest_since(own.n) is None and self.cfg.noop_runs_checks:
                 self.auto_tests += 1
-                tested = f"\nNOOP-1: no test had run since step {own.n}; the harness ran them:\n{self._test(step_id)[1]}"
+                tested = f"{noop_check_header(self.cfg.clean_feedback, step=own.n)}{self._test(step_id)[1]}"
             noop = own_answer(own, self.history.latest_since(own.n), self.steps[-1].note)
         if not tested and self.cfg.noop_runs_checks and self.history.verdict(self._state()) is None and (len(self.steps) < 2 or self.steps[-2].action != "run_tests"):
             self.auto_tests += 1
-            tested = f"\nNOOP-1: current test output ({'use surgical `replace` on the failing function instead of rewriting the whole file' if name == 'write_file' else 'change a DIFFERENT line, do not resend'}):\n{self._test(step_id)[1]}"
+            tested = f"{noop_check_header(self.cfg.clean_feedback, name=name)}{self._test(step_id)[1]}"
         earlier = next((s.n for s in self.steps[:-1] if s.action == name and s.args == args and is_noop(s.result)), None)
         found = [noop] + ([resend_line(earlier)] if earlier else [])
         for f in (f for f in found if f.code):
@@ -219,8 +248,7 @@ class RunActions:
         return " ".join(f.text for f in found) + tested
 
     def _places(self, name: str, args: dict, before: str | None, step_id: str | None, noop: bool = False) -> str:
-        """D-119 (`edit_places`, adopted R-501): one more line saying where an edit that did not land points: the note's names for
-        a no-op, the closest place for a missed `old`; counted on the step (R-083), nothing when nothing is found."""
+        """D-119 (`edit_places`): locate where a missed or no-op edit points."""
         if not self.cfg.edit_places or name != "replace" or before is None:
             return ""
         found = (named_places(before, args["old"], self.steps[-1].note, args["path"]) if noop
@@ -236,11 +264,11 @@ class RunActions:
             self.store.add_metric(step_id, finding.code, 1)
 
     def _green_repeat(self, out: str) -> bool:
-        """GREEN-1 (D-086): the previous run_tests step had this same fully green result. A fully green repeat is a
-        finished item whose `done` the model has not said (pl-inv-r1 E11: three identical green runs "to confirm
-        before finishing", blocked by LOOP-5 at hidden 8/8), not a stall."""
+        """GREEN-1 (D-086): previous run_tests had this same fully green result."""
         earlier = [s for s in self.steps[:-1] if s.action == "run_tests"]
-        return bool(earlier) and earlier[-1].result == out
+        if not earlier: return False
+        if earlier[-1].result == self.view.keep("run_tests", out): return True
+        return bool(self.cfg.clean_feedback and len(self.history.checks) >= 2 and self.history.checks[-1].green and self.history.checks[-2].green and self.steps[-2].action == "run_tests")
 
     def _green_done(self, step_id: str | None, out: str) -> tuple[str, str | None]:
         """The repeat is taken as `done`: the same acceptance path, every veto (prove, contract, scripts) still applies."""
@@ -253,39 +281,12 @@ class RunActions:
         p = self._path(rel, write=False)
         return p if isinstance(p, str) else self.view.read(rel, p)
 
-    def _grep(self, pattern: str, path: str = "", limit: int = 15) -> str:
-        """Bounded cross-file substring search inside the workspace (max `limit` hits, skips build/vcs dirs)."""
-        pat = (pattern or "").strip()
-        if not pat:
-            return "grep: empty pattern"
+    def _grep(self, pattern: str, path: str = "", limit: int = 25) -> str:
+        """Bounded ranked regex/literal search inside the workspace (source files ahead of tests/docs)."""
         base = self._path(path.strip() or ".", write=False)
-        if isinstance(base, str):
-            return base
-        skip = {".git", ".locarness", "build", "__pycache__", "node_modules", ".venv"}
-        files = [base] if base.is_file() else sorted(
-            f for f in base.rglob("*") if f.is_file() and not any(part in skip for part in f.relative_to(self.ws).parts)
-        )
-        hits: list[str] = []
-        total = 0
-        for f in files:
-            try:
-                raw = f.read_bytes()
-                if b"\x00" in raw[:1024]:
-                    continue
-                rel = f.relative_to(self.ws).as_posix()
-                for idx, line in enumerate(raw.decode("utf-8", errors="replace").splitlines(), 1):
-                    if pat in line:
-                        total += 1
-                        if len(hits) < limit:
-                            hits.append(f"{rel}:{idx}: {line.strip()[:120]}")
-            except OSError:
-                continue
-        if not hits:
-            return f"grep: 0 matches for {pat!r} under {path or '.'}"
-        tail = f"\n... ({total} total matches; showing first {limit})" if total > limit else ""
-        return "\n".join(hits) + tail
+        return base if isinstance(base, str) else grep_workspace(self.ws, base, pattern, path, limit=limit)
 
-    def _after_edit(self, step_id: str) -> str:
+    def _after_edit(self, step_id: str, edited_rel: str = "") -> str:
         """LOOP-1 and LOOP-2 notices; LOOP-2b (D-090) runs the tests at LOOP-2's threshold instead."""
         notes = []
         self.edits_since_test += 1
@@ -297,12 +298,12 @@ class RunActions:
             self.seen_states[state] = n
         if self.edits_since_test >= self.cfg.edits_before_test:
             notes.append(self._untested_edits(step_id))
+        if nudge := stuck_file_nudge(self.steps, [p.relative_to(self.ws).as_posix() for p in self._writable_files()], red=self.history.verdict(state) is not True, current_path=edited_rel, ws=self.ws):
+            notes.append(nudge.lstrip("\n"))
         return ("\n" + "\n".join(notes)) if notes else ""
 
     def _returned(self, step_id: str, state: str) -> str:
-        """LOOP-1 by the state's verdict (D-095): a return to files found red is a circle, as before; a return to files
-        never tested is tested first and counts only if red; a return to files that passed every check is no circle.
-        `pl-input-e15-r3` was blocked at step 18 on files that pass every check: both its circles were untested returns."""
+        """LOOP-1 by the state's verdict (D-095): red return is a circle; untested return is checked first."""
         earlier = self.seen_states[state]
         verdict = self.history.verdict(state)
         tested = ""
@@ -310,41 +311,42 @@ class RunActions:
             self.auto_tests += 1
             code, text = self._test(step_id)
             verdict = code == 0
-            tested = f"LOOP-1: the files are as after step {earlier}, never tested before; the harness ran the checks:\n{text}"
+            tested = f"{returned_header(earlier, self.cfg.clean_feedback, 'untested')}{text}"
             if verdict:
                 return tested
         if verdict:
-            return f"LOOP-1: the files are as after step {earlier}, which passed every check; call done."
+            return returned_header(earlier, self.cfg.clean_feedback, "green")
         self.circles += 1
-        prev_c = next((c for c in reversed(self.history._checks) if c.state == state and c.lines), None) if hasattr(self.history, "_checks") else None
+        prev_c = next((c for c in reversed(self.history.checks) if c.state == state and c.lines), None)
         why = ("\nThat state failed:\n" + "\n".join(prev_c.lines[:3])) if prev_c else ""
-        return "\n".join(x for x in (tested, LOOP_LINE.format(n=earlier) + why) if x)
+        return "\n".join(x for x in (tested, returned_header(earlier, self.cfg.clean_feedback, "red") + why) if x)
 
     def _untested_edits(self, step_id: str) -> str:
-        """LOOP-2: the notice. LOOP-2b (D-090, `auto_tests`): the harness runs the tests here, through the same path as
-        `run_tests` (acceptance, proofs, regression proofs), and the edit's result carries the digest; this model ignores
-        notices (D-029) and acts on digests (D-083). GREEN-1 is untouched: it compares `run_tests` steps only."""
+        """LOOP-2 / LOOP-2b (D-090): run tests automatically at threshold when auto_tests is on."""
         n = self.edits_since_test
         if not self.cfg.auto_tests:
             return f"You have edited {n} times without running the tests; run_tests now."
         self.auto_tests += 1
         _, text = self._test(step_id)
-        return f"LOOP-2: {n} edits without a test run; the harness ran them:\n{text}"
+        return f"{auto_test_header(n, self.cfg.clean_feedback)}\n{text}"
 
     def _loop4(self) -> str | None:
         return "blocked" if self.circles >= self.cfg.circles_to_escalate else None
 
     def _loop5(self, result: str, end: str | None, step_id: str | None = None) -> tuple[str, str | None]:
-        """LOOP-5: exact repeats of earlier steps, `stall_repeats` in a row, block the run (a no-edit stall). D-095: on
-        files not known red the harness goes the `done` path first (every veto applies); `pl-input-r3` E19 stalled on
-        reads with files that pass every check, never tested."""
+        """LOOP-5 stall guard + consecutive-timeout and consecutive-noop circuit breakers."""
+        self.consecutive_noops = (getattr(self, "consecutive_noops", 0) + 1) if is_noop(result) else 0
+        if end is None and self.cfg.max_consecutive_noops and self.consecutive_noops >= self.cfg.max_consecutive_noops:
+            return f"{result}\nNOOP-CIRCUIT: {self.consecutive_noops} consecutive no-op edits; stopping run.", "blocked"
+        if end is None and self.cfg.max_consecutive_timeouts and getattr(self, "consecutive_timeouts", 0) >= self.cfg.max_consecutive_timeouts:
+            return f"{result}\nTIMEOUT-CIRCUIT: {self.consecutive_timeouts} consecutive test timeouts; stopping run.", "blocked"
         if self.cfg.stall_repeats is None or end is not None:
             return result, end
         self.steps[-1].result = self.view.keep(self.steps[-1].action, result)  # compared as stored
         pairs = stall_pairs(self.steps, self.cfg.stall_repeats)
         if not pairs:
             return result, end
-        if self.history.verdict(self._state()) is not False:
+        if self.history.verdict(self._state()) is not False and not is_syntax_only_cmd(self.accept):
             done, done_end = self.execute("done", {"summary": STALL_SUMMARY}, step_id)
             if done_end == "accepted":
                 return f"{result}\n{STALL_LINE}\n{done}", done_end
@@ -355,19 +357,11 @@ class RunActions:
 
 
 def _steps_text(ns: list[int]) -> str:
-    """Step numbers as runs: [4, 5, 6, 8] -> "4–6, 8"."""
+    """Step numbers as runs: [4, 5, 6, 8] -> '4–6, 8'."""
     runs: list[list[int]] = []
     for n in ns:
-        if runs and n == runs[-1][-1] + 1:
-            runs[-1].append(n)
-        else:
-            runs.append([n])
+        runs[-1].append(n) if (runs and n == runs[-1][-1] + 1) else runs.append([n])
     return ", ".join(f"{r[0]}–{r[-1]}" if len(r) > 1 else str(r[0]) for r in runs)
-
-
-def _ids(output: str) -> list[str]:
-    """The failing tests of one check's full output, by id (D-095's history; read from the full output, D-082)."""
-    return [f"{f.where}.{f.name}" for f in failures(output)]
 
 
 def _key(s: StepView) -> tuple[str, str, str]:

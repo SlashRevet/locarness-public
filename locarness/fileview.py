@@ -1,22 +1,4 @@
-"""VIEW-1 (D-072): the file view, what the model sees of the workspace's files and how a read is answered.
-
-The run's prompt shows files under "Current files" and the `read_file` action answers with a file's text;
-both go through one `FileView`, so the policy "what does the model see of a file" lives in one place and a
-variant is a class, never a flag inside the loop (CLAUDE.md "Structure").
-
-Views (chosen by `RunConfig.file_view`):
-    clipped   today's behaviour (D-012..D-060): files under the shown roots, each clipped to `file_clip`
-              characters; a read answers with the whole text, which the step history then clips to
-              `result_clip` (the read loop's cause, read in full on 2026-10-06; D-072)
-    whole     the model never receives a truncated copy of what it asked for: a read answers with the
-              whole file once and pins it under "Current files" for the rest of the run (the history
-              shows that read as one line); a file above the cap is answered with its size and its
-              top-level names; `read_part(path, part)` answers a line range or one function or class
-              by name; read answers stay whole in the history, everything else is clipped as before.
-    edited    D-096 (dark): the whole view, and a file the run itself edited is shown and answered whole up to twice
-              the cap in every prompt shape but the last resort (R-558), there too once the model has read it (R-551);
-              in the last resort, or above twice the cap, its pointer names the run's edits by line
-"""
+"""VIEW-1 (D-072): the file view — what the model sees of workspace files and how reads are answered (`clipped`, `whole`, `edited`)."""
 from __future__ import annotations
 
 import ast
@@ -26,7 +8,8 @@ from pathlib import Path
 from typing import Callable
 
 from .actions import Action
-from .namespan import C_EXTS, MEMBER_KINDS, c_span, definitions, not_found, rust_span
+from .feedback import keep_result
+from .namespan import C_EXTS, MEMBER_KINDS, c_span, definitions, not_found, py_member_outline, rust_span
 from .run_types import StepView
 from .sandbox import clip
 from .workspace import dir_entries, files_under, read_text
@@ -156,7 +139,7 @@ class WholeView(ClippedView):
             elif cutting and self.ranking.is_other(rel) and rel not in self.pinned:
                 listing.append(rel)  # FEED-1-other: an asset or a doc is never whole while source files are cut
             else:
-                shown.append(f"## {rel}\n```\n{text}\n```")
+                shown.append(f"## {rel}\n```\n" + ("\n".join(f"{ln}{GUTTER}{s}" for ln, s in enumerate(text.splitlines(), 1)) if getattr(self.cfg, "enable_replace_lines", False) else text) + "\n```")
         if listing:
             shown.append("Not shown (use read_file): " + ", ".join(listing))
         shown += [f"## {b.split(' has ', 1)[0]}\n{b}" for b in big]
@@ -170,7 +153,7 @@ class WholeView(ClippedView):
             return self._too_big(rel, text)
         if rel not in self.pinned:
             self.pinned.append(rel)
-        return text
+        return "\n".join(f"{ln}{GUTTER}{s}" for ln, s in enumerate(text.splitlines(), 1)) if getattr(self.cfg, "enable_replace_lines", False) else text
 
     def _limit(self, rel: str, max_files: int | None) -> int:
         """The most characters `rel` may have to be shown or answered whole in the prompt shape that shows `max_files`
@@ -197,12 +180,10 @@ class WholeView(ClippedView):
         text = read_text(p) if p.is_file() else None
         if text is None:
             return f"no such text file: {args['path']}" + (" (binary file — cannot be read as text; do not re-read)" if p.is_file() else "")
-        return read_part(args["path"], text, args["part"], self.cap, numbered=self.cfg.numbered_parts)
+        return read_part(args["path"], text, args["part"], self.cap, numbered=bool(self.cfg.numbered_parts or getattr(self.cfg, "enable_replace_lines", False)))
 
     def keep(self, action: str, result: str) -> str:
-        """The result as the step history keeps it. Reads are whole (VIEW-1); test results are code-built digests,
-        bounded by construction (D-083); everything else is clipped to `result_clip`."""
-        return result if action in ("read_file", READ_PART.name, "run_tests", "done", "read_ref", "find_symbol", "grep") else clip(result, max(self.cfg.result_clip, 8000) if action.startswith(("c_", "run_")) else self.cfg.result_clip)
+        return keep_result(action, result, self.cfg.result_clip)
 
     def collapse(self, step: StepView, latest: bool) -> str | None:
         path = step.args.get("path", "")
@@ -346,7 +327,8 @@ def read_part(rel: str, text: str, part: str, cap: int, numbered: bool = False) 
         a, b = span
     body = "\n".join(lines[a - 1:b])
     if len(body) > cap:
-        return f"{note}lines {a}-{b} of {rel} are {len(body)} chars, more than the {cap} the view shows at once; ask for a smaller range"
+        members = py_member_outline(text, a, b) if rel.endswith(".py") else ""
+        return f"{note}lines {a}-{b} of {rel} are {len(body)} chars, more than the {cap} the view shows at once; ask for a smaller range{members}"
     if numbered:
         body = "\n".join(f"{n}{GUTTER}{line}" for n, line in enumerate(lines[a - 1:b], a))
     return f"{note}lines {a}-{b} of {rel}:\n{body}"
@@ -369,6 +351,10 @@ def _span_of(source: str, name: str) -> tuple[int, int] | None:
             for m in n.body:
                 if isinstance(m, (ast.FunctionDef, ast.AsyncFunctionDef)) and m.name == member:
                     return _lines(m)
+    if not cls:
+        for n in ast.walk(tree):
+            if isinstance(n, _DEFS) and n.name == name:
+                return _lines(n)
     return None
 
 

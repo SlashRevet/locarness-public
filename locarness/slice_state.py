@@ -27,10 +27,11 @@ def _failure_signature(text: str) -> str:
 def diagnose_failure(end_reason: str, last_test: str, report: dict | None = None, steps: list | None = None) -> dict:
     """Classify a non-accepted slice run into actionable planner feedback."""
     rep = report or {}
-    summary = str(rep.get("summary") or "")
+    summary = str(rep.get("model_said") or rep.get("summary") or "")
     combined = f"{summary}\n{last_test or ''}"
     evidence = _failure_signature(last_test or summary)
-    if rep.get("regression_red") or "earlier rules broken:" in combined.lower():
+    prove_reg = (rep.get("hooks") or {}).get("prove", {}).get("regression_red") if isinstance(rep.get("hooks"), dict) else None
+    if rep.get("regression_red") or prove_reg or "earlier rules broken:" in combined.lower():
         return {
             "kind": "regression",
             "evidence": evidence,
@@ -47,7 +48,11 @@ def diagnose_failure(end_reason: str, last_test: str, report: dict | None = None
         act = st["action"] if isinstance(st, dict) or hasattr(st, "__getitem__") else getattr(st, "action", "")
         res = st["result"] if isinstance(st, dict) or hasattr(st, "__getitem__") else getattr(st, "result", "")
         res_s = str(res or "")
-        if act == "run_tests" and res_s.startswith("exit ") and not res_s.startswith("exit 0"):
+        failed = (
+            (res_s.startswith("exit ") and not res_s.startswith("exit 0"))
+            or any(m in res_s for m in (": exit 1", "- FAIL ", "- ERROR ", "NEWLY BROKEN", "REGRESSION", " still failing", " remaining"))
+        )
+        if act == "run_tests" and failed:
             sig = _failure_signature(res_s)
             if sig and not _HARNESS_ERR_RE.search(res_s):
                 sigs.append(sig)

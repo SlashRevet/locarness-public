@@ -270,7 +270,8 @@ def local_self_rescue_diagnosis(model, esc: dict | None, *, max_chars: int = 240
         "Do NOT dump full files."
     )
     try:
-        reply = model.complete(
+        nt_model = model.with_profile(False, None, "self_rescue") if hasattr(model, "with_profile") else model
+        reply = nt_model.complete(
             [{"role": "system", "content": sys_msg}, {"role": "user", "content": report}],
             max_tokens=1536,
         )
@@ -285,7 +286,7 @@ def try_local_self_rescue(ws: Path, store, model, repair_rc, slice_def: dict, re
     if not diag:
         return None
     fid = rec["id"]
-    sr_brief = f"## Fresh Root-Cause Diagnosis (Self-Rescue)\n{diag}\n\n" + build_brief_fn(ws, rec, original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""))
+    sr_brief = f"## Fresh Root-Cause Diagnosis (Self-Rescue)\n{diag[:1200]}\n\n" + build_brief_fn(ws, rec, original_goal=str(slice_def.get("goal") or slice_def.get("body") or ""), max_goal_chars=1200, max_ast_chars=1000)
     sid = store.add_item(f"Repair {fid} (self-rescue): {slice_def['title']}", sr_brief, primary="slice", accept=slice_def["accept_cmd"], budget=max(8, int(slice_def.get("budget") or getattr(repair_rc, "budget", 12))), author="user", hooks=repair_hooks)
     store.set_status(sid, "approved", note=f"self-rescue {fid}")
     out = run_fn(store, model, sid, ws, repair_rc, project=ws)

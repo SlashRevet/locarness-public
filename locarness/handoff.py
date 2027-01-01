@@ -16,6 +16,7 @@ from .hooks import build as build_hooks
 from .lang import language_for
 from .run_types import RunConfig
 from .sandbox import run_in_sandbox
+from .scripts import Scripts
 
 
 def acceptance_green(ws: Path, accept: str, cfg: RunConfig, hook_names: list[str], goals: str = "") -> bool:
@@ -25,7 +26,8 @@ def acceptance_green(ws: Path, accept: str, cfg: RunConfig, hook_names: list[str
         return r.exit_code, r.output
 
     ctx = HookContext(ws, lambda cmd, label: sandbox(cmd), lambda: 0, lang=language_for(accept), goals=goals)
-    hooks = HookSet(([Gates(ctx, cfg)] if cfg.gates else []) + build_hooks(hook_names, ctx, cfg))
+    extra = ([Gates(ctx, cfg)] if cfg.gates else []) + ([Scripts(ctx, cfg)] if any(cfg.scripts.values()) else [])
+    hooks = HookSet(extra + build_hooks(hook_names, ctx, cfg))
     if any(sandbox(c.cmd)[0] != 0 for c in hooks.checks("done", before=True)):
         return False
     if sandbox(accept)[0] != 0 or any(sandbox(c.cmd)[0] != 0 for c in hooks.checks("done", before=False)):

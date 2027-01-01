@@ -24,6 +24,8 @@ def budget_end(run: "Run") -> str:
     metric on the last step. `RunConfig.final_check` is read here and nowhere else."""
     if not run.cfg.final_check:
         return "budget"
+    if run.steps and run.steps[-1].action == "done":
+        return "budget"  # BUG-11: do not re-run check_done immediately after a vetoed final-step `done`
     rows = run.store.run_steps(run.run_id)
     step_id = rows[-1]["id"] if rows else None
     ok, text = run.check_done(step_id)
@@ -45,6 +47,8 @@ def done_by(run: "Run", reason: str) -> str:
 
 
 def finish_run(run: "Run", reason: str) -> RunOutcome:
+    if reason != "accepted" and not run.git and (rat := getattr(run, "ratchet", None)) is not None:
+        rat.restore_if_regressed()
     changed = _changed_files(run)
     sha, branch, flagged, vocab = _git_outcome(run, reason)
     report = _report(run, reason, changed, sha, branch, flagged) | ({"vocabulary_changed": vocab} if vocab is not None else {})
@@ -110,6 +114,7 @@ def _report(run: "Run", reason: str, changed: list[str], sha, branch, flagged: l
         "gates": len(run.cfg.gates),
         "sampling": run.cfg.sampling.fields() if run.cfg.sampling else {"temperature": 0.3},  # D-200: what the step call sent
         **({"hooks": hooks} if (hooks := run.hooks.reports()) else {}),
+        **({"ratchet": rs} if (rat := getattr(run, "ratchet", None)) is not None and (rs := rat.summary()) else {}),
     }
 
 

@@ -115,19 +115,37 @@ def docker_args(cmd: str, workdir: Path, name: str, *, timeout: int, image: str,
         "docker", "run", "--rm", "--name", name,
         "--network", "none", "--memory", memory, "--cpus", str(cpus), "--pids-limit", "256",
         *user_args(),
-        "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "HOME=/tmp",
+        "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "PYTHONFAULTHANDLER=1", "-e", "HOME=/tmp",
         "-v", f"{Path(workdir).resolve()}:/workspace{':ro' if read_only else ''}", "-w", "/workspace",
     ]
     for m in mounts:
         args += ["-v", f"{Path(m.host).resolve()}:{m.path}:{m.mode}"]
     for n in env_names:
         args += ["-e", n]
-    return args + ["--entrypoint", "sh", image, "-c", f"timeout {timeout} sh -c {_quote(cmd)}"]
+    return args + ["--entrypoint", "sh", image, "-c", f"timeout -s ABRT -k 3 {timeout} sh -c {_quote(cmd)}"]
+
+
+def faulthandler_frame(output: str, max_frames: int = 8) -> str:
+    """Extract concise Python hang frames emitted by PYTHONFAULTHANDLER on SIGABRT (skip C stack noise)."""
+    if not output or "Current thread" not in output:
+        return ""
+    lines, keep, inside = output.splitlines(), [], False
+    for ln in lines:
+        if ln.startswith("Current thread ") and "C stack trace" not in ln:
+            inside = True
+            keep.append(ln)
+        elif inside and ln.startswith("  File "):
+            keep.append(ln)
+            if len(keep) >= max_frames + 1:
+                break
+        elif inside and ln.strip() == "":
+            break
+    return ("\nHang stack trace (where code was stuck):\n" + "\n".join(keep)) if len(keep) > 1 else ""
 
 
 def _run_local(cmd: str, workdir: Path, timeout: int, env: dict[str, str]) -> CmdResult:
     """Run `cmd` directly in `workdir` (for headless execution inside an already-isolated container)."""
-    child_env = {**os.environ, **env} if env else None
+    child_env = {**os.environ, "PYTHONFAULTHANDLER": "1", **(env or {})}
     t0 = time.monotonic()
     try:
         p = subprocess.run(["sh", "-c", cmd], cwd=str(workdir), capture_output=True, text=True, timeout=timeout, env=child_env)

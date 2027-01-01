@@ -27,13 +27,13 @@ EDITED_HEADING = "Where the names of the files you edited live (derived from the
 MAX_NAMES = 8
 _BACKTICK = re.compile(r"`([^`\n]+)`")
 _IDENT = re.compile(r"[A-Za-z_]\w*")
+_PROSE_SYM = re.compile(r"\b(?:[A-Z][a-z]+[A-Z]\w*|[a-z][a-z0-9]*_[a-z0-9_]+)\b")
 _BUILTINS = set(dir(builtins)) | set(keyword.kwlist) | {"self", "cls", "ref", "src", "args", "kwargs"}
 
 
 def request_names(request: str) -> list[str]:
-    """The names a request mentions in backticks, in order of first mention: a called name (`dependents(ref)`), a dotted
-    member (`Sheet.copy` gives Sheet and copy), an identifier with an underscore or a capital. Builtins, keywords and
-    all-caps constants are not names to map."""
+    """The names a request mentions in backticks (plus unbackticked CamelCase/snake_case symbols when sparse),
+    in order of first mention. Builtins, keywords and all-caps constants are skipped."""
     out: list[str] = []
     for span in _BACKTICK.findall(request):
         for ident in _IDENT.findall(span):
@@ -43,6 +43,10 @@ def request_names(request: str) -> list[str]:
             if called or "_" in ident or ident[0].isupper() or f".{ident}" in span or f"{ident}." in span:
                 if ident not in out:
                     out.append(ident)
+    if len(out) < MAX_NAMES:
+        for ident in _PROSE_SYM.findall(request):
+            if ident not in _BUILTINS and not ident.isupper() and len(ident) >= 4 and ident not in out:
+                out.append(ident)
     return out
 
 

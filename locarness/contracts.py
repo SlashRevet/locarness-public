@@ -10,6 +10,7 @@ caller while the visible tests stayed green (docs/EXPERIMENTS.md).
 from __future__ import annotations
 
 import ast
+import warnings
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
@@ -52,13 +53,20 @@ class Site:
     text: str
 
 
+def _parse_py(source: str) -> ast.Module | None:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", SyntaxWarning)
+            return ast.parse(source)
+    except SyntaxError:
+        return None
+
+
 # -- public signatures --------------------------------------------------------------------------------
 def public_signatures(source: str) -> dict[str, Signature]:
     """The source's public top-level functions and classes, the classes' public methods and their
     dataclass fields, in source order. A source that does not parse has none."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
+    if (tree := _parse_py(source)) is None:
         return {}
     out: dict[str, Signature] = {}
     for node in tree.body:
@@ -73,9 +81,7 @@ def public_signatures(source: str) -> dict[str, Signature]:
 def constructors(source: str) -> dict[str, tuple[Param, ...]]:
     """D-207 (a): what each top-level class of the source takes when it is called: its `__init__` (self dropped) when it has one,
     else the fields of a dataclass or NamedTuple. A class with neither is absent: nothing is known about what it takes."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
+    if (tree := _parse_py(source)) is None:
         return {}
     out: dict[str, tuple[Param, ...]] = {}
     for node in (n for n in tree.body if isinstance(n, ast.ClassDef)):
@@ -245,7 +251,7 @@ def callers(ws: Path, name: str, exclude: set[str]) -> list[Site]:
         rel = p.relative_to(ws).as_posix()
         if rel in exclude or is_hidden(ws, p) or SKIPPED_DIRS & set(Path(rel).parts):
             continue
-        if (source := read_text(p)) is not None:
+        if (source := read_text(p)) is not None and base in source:
             out += _sites(rel, source, base)
     return out
 
@@ -264,9 +270,7 @@ def files_text(ranked: list[tuple[str, int]], max_files: int = MAX_FILES) -> str
 
 
 def _sites(rel: str, source: str, base: str) -> list[Site]:
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
+    if (tree := _parse_py(source)) is None:
         return []
     lines = source.splitlines()
     found = sorted({n.lineno for n in ast.walk(tree) if _uses(n, base)})
@@ -291,9 +295,7 @@ def construction_sites(source: str, name: str, literal: str | None = None) -> li
     """Where `name(...)` is called in the source, with the `if` tests it sits under (code facts, no inference). With
     `literal`, only the calls that pass that string as an argument (`Token("REF", …)`). A source that does not parse has
     none. Only `if` tests count: a loop, a `with` or a `try` around the call adds none."""
-    try:
-        tree = ast.parse(source)
-    except SyntaxError:
+    if (tree := _parse_py(source)) is None:
         return []
     out: list[ConstructionSite] = []
     _collect(tree, (), lambda call: _constructs(call, name, literal), out)

@@ -41,6 +41,8 @@ class BenchOptions:
     model_profile: str = ""  # D-215: a key of backend.PROFILES whose context, step cap, sampling and reasoning level this run takes ("" = none: today's flags); needs --no-profiles
     escalation: str = "think_second"  # D-117: which endings restart and the later attempt's profile; default "think_second" (blocked or budget, then thinking) since 2026-10-12 (R-370: E15 10/10, E08 10/10); "same" = D-105's plain restart
     repair: bool = False  # Phase 2 opt-in: capture F-### on failed prove/accept, run bounded AST-scoped repair (1-2 tries), emit escalation_F-###.md on cap
+    self_rescue: bool = True  # Phase 2 self-rescue after repair retry cap (opt-out: --no-self-rescue)
+    edge_audit: bool = False  # opt-in synthetic edge-case audit after already-accepted runs (default off; matches lc headless)
     auto_split: bool = True  # full-power default: triage + scope_heal + incremental autosplit on non-accepted attempts (opt-out: --no-auto-split)
     split_first: bool = False  # opt-in: start directly with incremental sub-slices before Attempt 1
     pre_walk: bool = False  # opt-in: 1-shot read-only 4-question codebase comprehension pass before Step 1
@@ -185,14 +187,25 @@ def run_bench_item(project: Project, item: Item, model: ChatModel, opts: BenchOp
         return res
 
     tries = run_attempts(_run_try, lambda a: a[0].end_reason if a[0] else None, opts.restarts, esc)
-    outcome, rows, ws, work, _, refused = tries[-1]
-    extra_s, repair_meta = 0.0, (repair_metas[-1] if repair_metas else None)
-    if opts.repair and outcome is not None and outcome.end_reason == "accepted":
+    best_idx = len(tries) - 1
+    if len(tries) > 1 and (tries[-1][0] is None or tries[-1][0].end_reason != "accepted"):
+        from locarness.ratchet import pick_best_workspace
+        ws_paths = [out / (f"{item.id}-work" if i == len(tries) - 1 else f"{item.id}-a{i + 1}-work") / "ws" for i in range(len(tries))]
+        rc_sb = run_config(project, item, role_opening(opts.role), opts).sandbox
+        best_idx = pick_best_workspace(ws_paths, TEST_CMD, hooks=list(opts.hooks), sandbox=rc_sb)
+        outcome, rows, _, _, _, refused = tries[best_idx]
+        ws, work = ws_paths[best_idx], ws_paths[best_idx].parent
+    else:
+        outcome, rows, ws, work, _, refused = tries[-1]
+    extra_s, repair_meta = 0.0, (repair_metas[best_idx] if best_idx < len(repair_metas) else (repair_metas[-1] if repair_metas else None))
+    if opts.repair and opts.edge_audit and outcome is not None and outcome.end_reason == "accepted":
         outcome, rows, extra_s, repair_meta = _run_phase2_repair(project, item, model, opts, ws, work, outcome, rows)
     entry = _entry(item, model, outcome, rows, round(sum(a[4] for a in tries) + extra_s, 1), project.score(item, ws, work / "score"))
     entry["attempts"] = len(tries)
     if len(tries) > 1:
         entry["first_end"] = tries[0][0].end_reason
+        if best_idx != len(tries) - 1:
+            entry["best_attempt"] = best_idx + 1
     if repair_meta:
         entry["repair"] = repair_meta
     if outcome is None:
@@ -225,16 +238,21 @@ def _run_phase2_repair(project: Project, item: Item, model: ChatModel, opts: Ben
     if not any(d["tag"] == "slice" for d in store.domains()):
         store.add_domain("slice", "Scoped repair", kind="code")
     rc = run_config(project, item, role_opening(opts.role), opts)
-    sdef = {"title": item.title, "write_roots": list(rc.write_roots), "accept_cmd": verify_cmd}
+    sdef = {"title": item.title, "goal": item.request, "write_roots": list(rc.write_roots), "accept_cmd": verify_cmd, "budget": max(12, opts.budget), "hooks": list(opts.hooks)}
+    from locarness.ratchet import score_workspace, settle_if_worse
     from locarness.workspace import restore_workspace, snapshot_workspace
-    snap = snapshot_workspace(ws) if outcome.end_reason == "accepted" else None
+    snap = snapshot_workspace(ws)
+    pre_scored = None if outcome.end_reason == "accepted" else score_workspace(ws, verify_cmd, hooks=list(opts.hooks), sandbox=rc.sandbox)
     try:
-        rep = run_slice_repair(ws, store, model, rc, sdef, failed_out, model.model, run_fn=run_item, escalate_fn=write_escalation_bundle)
+        rep = run_slice_repair(ws, store, model, rc, sdef, failed_out, model.model, run_fn=run_item, escalate_fn=write_escalation_bundle, self_rescue=opts.self_rescue)
     finally:
         cleanup_edge_audit(ws)
-    if snap is not None and not rep["repaired"]:
-        restore_workspace(ws, snap)
-    new_out = rep["outcome"] if rep["repaired"] or outcome.end_reason != "accepted" else outcome
+    if not rep["repaired"]:
+        if outcome.end_reason == "accepted" or pre_scored is None:
+            restore_workspace(ws, snap)
+        else:
+            settle_if_worse(ws, snap, pre_scored[0], verify_cmd, hooks=list(opts.hooks), sandbox=rc.sandbox)
+    new_out = rep["outcome"] if rep["repaired"] else outcome
     new_rows = store.run_steps(new_out.run_id) if new_out and rep["repaired"] else rows
     meta = {"failure_id": rep["failure_id"], "repaired": rep["repaired"]}
     if edge_meta:
@@ -291,7 +309,7 @@ def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions,
             from locarness.autosplit import propose_sub_slices
             from locarness.cli_headless import _run_sub_slices
             subs = propose_sub_slices(model, sdef, "incremental split before Attempt 1", max_parts=4, ws=ws, prewalk_brief=brief)
-            outcome = _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain, source_goal=item.request) if subs else None
+            outcome = _run_sub_slices(store, model, ws, rc, subs, depth=0, max_depth=1, ref_roots=list(rc.ref_roots), budget=budget, hooks=list(opts.hooks), primary=item.domain, source_goal=item.request) if subs else None
         else:
             outcome = None
         if outcome is None:
@@ -300,7 +318,7 @@ def _attempt(project: Project, item: Item, model: ChatModel, opts: BenchOptions,
             outcome = run_item(store, model, pid, ws, rc)
             if outcome.end_reason != "accepted" and opts.auto_split:
                 from locarness.cli_headless import _recover_autosplit
-                outcome = _recover_autosplit(store, model, ws, rc, sdef, outcome, depth=0, max_depth=1, ref_roots=[], budget=budget, hooks=list(opts.hooks), primary=item.domain, snap=snap, prewalk_brief=brief)
+                outcome = _recover_autosplit(store, model, ws, rc, sdef, outcome, depth=0, max_depth=1, ref_roots=list(rc.ref_roots), budget=budget, hooks=list(opts.hooks), primary=item.domain, snap=snap, prewalk_brief=brief)
     except RunRefused as e:
         outcome = None
         refused = str(e)

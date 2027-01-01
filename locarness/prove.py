@@ -41,6 +41,7 @@ class Prove(Hook):
         self.statuses: dict[str, str] | None = None  # None: no proof run through this hook yet
         self.regress_red: list[str] = []
         self.vetoes = 0
+        self.clean = bool(getattr(cfg, "clean_feedback", False))
 
     def show_roots(self) -> list[str]:
         return self.lang.show_paths(self.ctx.ws, self.own) if self.goals else []  # the proofs are shown, never guessed (PRIN-10); regression proofs are not: too many, read on demand
@@ -60,6 +61,10 @@ class Prove(Hook):
         if not self.goals or action != "run_tests":
             return []
         return [Check("proofs", self.lang.proof_cmd(self.ctx.ws, self.own), before=False)] + ([Check("regression proofs", self.lang.regress_cmd, before=False)] if self.regress else [])
+
+    def on_check(self, label: str, code: int, output: str) -> None:
+        if self.clean and self.goals and label == "proofs":
+            self.statuses = self.lang.parse_statuses(output)
 
     def after_accept(self, files: list[str]) -> str | None:
         if not self.goals:
@@ -88,8 +93,13 @@ class Prove(Hook):
         if not self.goals:
             return ""
         if self.statuses is None:
+            if self.clean:
+                return f"Task goals: {len(self.goals)} stated (0/{len(self.goals)} verified yet).\n"
             return f"Goals: {len(self.goals)} stated, not checked by done yet.\n"
         missing = [g.name for g in self._unproven()]
+        if self.clean:
+            line = f"Task goals: {len(self.goals) - len(missing)}/{len(self.goals)} passing"
+            return line + (f"; remaining: {', '.join(missing)}" if missing else " (all passing)") + "\n"
         line = f"Goals proven: {len(self.goals) - len(missing)}/{len(self.goals)}"
         return line + (f", unproven: {', '.join(missing)}" if missing else "") + "\n"
 

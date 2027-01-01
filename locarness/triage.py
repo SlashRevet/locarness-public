@@ -8,12 +8,16 @@ Routes failed runs across the three empirical failure classes observed in `proje
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
 from .autosplit import DEFAULT_AUTOSPLIT_DEPTH, should_autosplit
+from .editcheck import LANDED
+from .feedback import is_failed_check_output
 from .rewrite_split import detect_large_rewrite
+from .run_types import EDITS
 from .scope_heal import detect_scope_block, heal_link_cmd
 
 
@@ -33,10 +37,12 @@ def _missed_ref_queries(step_rows: list[dict]) -> list[str]:
         if row.get("action") != "read_ref":
             continue
         res = str(row.get("result") or "").lower()
-        if "no matching" in res or "no reference" in res or "0 hits" in res:
+        if any(p in res for p in ("no matching", "no section matched", "no reference", "0 hits")):
             q = ""
             try:
-                q = str(json.loads(row.get("call") or "{}").get("query") or "").strip()
+                raw_c = json.loads(row.get("call") or "{}")
+                c_args = (raw_c.get("call") or {}).get("args") if isinstance(raw_c, dict) and isinstance(raw_c.get("call"), dict) else raw_c
+                q = str((c_args or {}).get("query") or "").strip()
             except Exception:
                 pass
             label = q or "<unknown query>"
@@ -46,12 +52,12 @@ def _missed_ref_queries(step_rows: list[dict]) -> list[str]:
 
 
 def _read_edit_counts(step_rows: list[dict]) -> tuple[int, int]:
-    reads = sum(1 for r in step_rows if r.get("action") in ("read_file", "read_part"))
-    edits = sum(1 for r in step_rows if r.get("action") in ("write_file", "replace"))
+    reads = sum(1 for r in step_rows if r.get("action") in _READ_ACTIONS)
+    edits = sum(1 for r in step_rows if r.get("action") in EDITS)
     return reads, edits
 
 
-_LANDED_PREFIXES = ("replaced in ", "wrote ", "appended ")
+_LANDED_PREFIXES = LANDED
 _COMPILE_ERR_MARKERS = ("error:", "syntaxerror", "undefined reference", "cannot find symbol")
 
 
@@ -60,10 +66,9 @@ def _edited_and_failed_gate(step_rows: list[dict]) -> bool:
     after an edit compiled cleanly (no compile/link/syntax error) yet failed the runtime/proof gate."""
     first_edit_idx = -1
     for i, row in enumerate(step_rows):
-        if row.get("action") in ("replace", "write_file", "append_file"):
-            if str(row.get("result") or "").startswith(_LANDED_PREFIXES):
-                first_edit_idx = i
-                break
+        if row.get("action") in EDITS and str(row.get("result") or "").startswith(_LANDED_PREFIXES):
+            first_edit_idx = i
+            break
     if first_edit_idx < 0:
         return False
     test_rows = [r for r in step_rows[first_edit_idx + 1 :] if r.get("action") == "run_tests"]
@@ -71,9 +76,9 @@ def _edited_and_failed_gate(step_rows: list[dict]) -> bool:
         return False
     res = str(test_rows[-1].get("result") or "")
     low = res.lower()
-    if res.startswith("exit 0") or any(m in low for m in _COMPILE_ERR_MARKERS):
+    if any(m in low for m in _COMPILE_ERR_MARKERS):
         return False
-    return "fail" in low or "assert" in low or "segfault" in low or "speicherzugriffsfehler" in low or res.startswith("exit ")
+    return is_failed_check_output(res) or "segfault" in low or "speicherzugriffsfehler" in low
 
 
 def classify_failure(
@@ -129,10 +134,11 @@ def classify_failure(
 
 
 def progress_budget_extension(run, *, extra: int = 6) -> int:
-    """Progress-aware execution budget extension (Item #8): grant one bounded extension when a
-    normal-sized run (`budget >= 10`) hits its step limit with active forward momentum (fresh
-    landed edit in the last 2 steps, or strictly shrinking test failures) and zero circling."""
-    if run.budget < 10 or getattr(run, "circles", 0) > 0:
+    """Progress-aware execution budget extension (Item #8 / #37): grant one bounded extension when a
+    normal-sized run (`budget >= 10`) hits its step limit with active forward momentum (fresh landed edit
+    with 0 circles, or strictly shrinking test failures with <= 1 circle)."""
+    circles = getattr(run, "circles", 0)
+    if run.budget < 10 or circles >= 2:
         return 0
     steps = getattr(run, "steps", [])
     if len(steps) < 2:
@@ -145,13 +151,20 @@ def progress_budget_extension(run, *, extra: int = 6) -> int:
         and (s.result or "").startswith(("replaced in ", "wrote ", "appended "))
         for s in steps[-2:]
     )
-    entries = getattr(getattr(run, "history", None), "entries", []) or getattr(getattr(run, "history", None), "_entries", [])
+    entries = (
+        getattr(getattr(run, "history", None), "checks", None)
+        or getattr(getattr(run, "history", None), "entries", None)
+        or getattr(getattr(run, "history", None), "_entries", None)
+        or []
+    )
     shrinking = (
         len(entries) >= 2
         and len(getattr(entries[-1], "failing", ())) > 0
         and len(getattr(entries[-1], "failing", ())) < len(getattr(entries[-2], "failing", ()))
     )
-    return extra if (landed or shrinking) else 0
+    if shrinking:
+        return extra
+    return extra if (landed and circles == 0) else 0
 
 
 _MICRO_COT_PROMPT = (
@@ -160,8 +173,8 @@ _MICRO_COT_PROMPT = (
     "(2) edge cases, imports, or callers to check, (3) the exact minimal change you will make next."
 )
 _READ_ACTIONS = frozenset({"read_file", "read_part", "find_symbol", "grep", "list_dir", "read_ref"})
-_EDIT_ACTIONS = frozenset({"replace", "write_file", "append_file"})
-_FAIL_TOKENS = ("FAIL", "FAILED", "Error", "Traceback", "AssertionError", "LOOP:", "not found", "only files under", "UNDEFINED_NAME", "nothing changed")
+_EDIT_ACTIONS = EDITS
+_FAIL_TOKENS = ("FAIL", "FAILED", "Error", "Traceback", "AssertionError", "LOOP:", "Files returned to the exact state", "not found", "only files under", "UNDEFINED_NAME", "nothing changed")
 
 
 def micro_cot_notice(steps: Sequence[object]) -> str | None:
@@ -198,7 +211,7 @@ def dead_ends_notice(rows: Sequence[object], end_reason: str, last_test: str = "
                 edited.append(tok)
         if "nothing changed" in res and "no-op resend" not in traps:
             traps.append("no-op resend")
-        if "LOOP:" in res and "oscillating edit loop" not in traps:
+        if ("LOOP:" in res or "Files returned to the exact state" in res) and "oscillating edit loop" not in traps:
             traps.append("oscillating edit loop")
         if "occurs 0 times" in res and "replace old-mismatch" not in traps:
             traps.append("replace old-mismatch")
@@ -219,29 +232,98 @@ def dead_ends_notice(rows: Sequence[object], end_reason: str, last_test: str = "
     return "\n".join(parts)[:600]
 
 
-_CONTRACT_HINT_CODES = ("EDIT-RETURN-ARITY", "EDIT-ANCHORED-REGEX", "EDIT-VARARG-SIG")
+_CONTRACT_HINT_CODES = ("EDIT-RETURN-ARITY", "EDIT-ANCHORED-REGEX", "EDIT-VARARG-SIG", "changed return tuple size", "signature changed from", "anchored regex")
 _EXT_FAIL_MARKERS = ("Traceback", "Error:", "Segmentation fault", "FAILED", "timed out", "REPEAT-STALL", "NO-OP:")
+
+
+def _error_tag(result: str) -> str:
+    """Classify repeated guard/rejection errors for Post-Error Blindness detection (Observation A)."""
+    r = result or ""
+    if "nothing changed:" in r:
+        return "noop"
+    if "would not parse:" in r or "uses undefined `" in r:
+        return "syntax"
+    if "occurs 0 times" in r or "invalid line range" in r:
+        return "old_miss"
+    if "Already read this exact" in r:
+        return "reread"
+    if "too big to show whole" in r:
+        return "too_big"
+    if "only files under " in r or "invalid path:" in r:
+        return "outside"
+    if "invalid action:" in r:
+        return "invalid_action"
+    return ""
+
+
+def post_error_tail(steps: Sequence[object]) -> str:
+    """Prominent prompt-tail alert when the last 2 steps hit the exact same guard/rejection error."""
+    if len(steps) < 2:
+        return ""
+    t1 = _error_tag(str(getattr(steps[-1], "result", "") or ""))
+    t2 = _error_tag(str(getattr(steps[-2], "result", "") or ""))
+    if not t1 or t1 != t2:
+        return ""
+    return f"\n[ALERT: Your last 2 steps failed with the exact same error ({t1}). Do NOT repeat that call — change your approach, target file, or arguments now.]"
+
+
+def stuck_file_nudge(steps: Sequence[object], writable_paths: Sequence[str], *, red: bool = True, current_path: str = "", ws: Path | None = None) -> str:
+    """Neutral observed-fact nudge when 3+ consecutive landed edits hit the same file while other writable files are untouched."""
+    if not red or len(writable_paths) < 2:
+        return ""
+    landed = [
+        str((getattr(s, "args", None) or {}).get("path") or "")
+        for s in steps
+        if _is_edit_step(s) and str(getattr(s, "result", "") or "").startswith(("replaced in ", "replaced lines ", "wrote ", "appended "))
+    ]
+    if current_path:
+        landed.append(current_path)
+    if len(landed) < 3 or len(set(landed[-3:])) != 1:
+        return ""
+    stuck = landed[-1]
+    if len(landed) >= 4 and landed[-4] == stuck:
+        return ""
+    touched = set(landed)
+    untouched = [p for p in writable_paths if p not in touched]
+    if not untouched:
+        return ""
+    if ws is not None and stuck.endswith(".py"):
+        stem = Path(stuck).stem
+        def _ref_rank(p: str) -> tuple[int, str]:
+            try:
+                txt = (ws / p).read_text(encoding="utf-8", errors="ignore")
+                return (0 if re.search(rf"\b{re.escape(stem)}\b", txt) else 1, p)
+            except OSError:
+                return (1, p)
+        untouched.sort(key=_ref_rank)
+    return f"\n[MULTI-FILE NOTE: You edited {stuck} 3+ times in a row while {', '.join(untouched[:4])} have not been updated yet — check whether remaining failures belong to another file.]"
 
 
 def _is_edit_step(step: object) -> bool:
     act = getattr(step, "action", "") or ""
-    if act in _EDIT_ACTIONS:
+    if act in _EDIT_ACTIONS or act == "replace_lines":
         return True
     args = getattr(step, "args", None) or {}
-    return isinstance(args, dict) and "path" in args and ("content" in args or "old" in args)
+    return isinstance(args, dict) and "path" in args and ("content" in args or "old" in args or "start_line" in args)
 
 
 def _is_failed_exec(result: str) -> bool:
-    head = result.lstrip()
-    if head.startswith("exit ") and not head.startswith(("exit 0\n", "exit 0 ", "exit 0")):
-        return True
-    return any(m in result for m in _EXT_FAIL_MARKERS)
+    return is_failed_check_output(result) or any(m in result for m in _EXT_FAIL_MARKERS)
 
 
 def should_auto_think(steps: Sequence[object], history) -> bool:
-    """Item #26: True when No-Think is thrashing on the same failing test, stuck on a contract hint, or failing in extension loops."""
+    """Item #26: True when No-Think is thrashing on the same failing test, repeating identical errors, stuck on a contract hint, or failing in extension loops."""
     recent = list(steps[-8:])
-    checks = getattr(history, "_checks", None) or []
+    checks = getattr(history, "checks", None) or getattr(history, "_checks", None) or []
+    is_green = bool(checks) and bool(getattr(checks[-1], "green", getattr(checks[-1], "passed", False)))
+    if len(recent) >= 2 and not is_green:
+        t1 = _error_tag(str(getattr(recent[-1], "result", "") or ""))
+        t2 = _error_tag(str(getattr(recent[-2], "result", "") or ""))
+        if t1 and t1 == t2:
+            return True
+        a1, a2 = getattr(recent[-1], "action", ""), getattr(recent[-2], "action", "")
+        if a1 in ("run_tests", "read_file", "read_part", "done") and a1 == a2 and getattr(recent[-1], "args", None) == getattr(recent[-2], "args", None):
+            return True
     if not checks:
         # Extension-driven runs without `run_tests` history: flip Think-ON on repeated edit+fail thrash or consecutive failures
         if len(recent) < 4:
@@ -254,7 +336,7 @@ def should_auto_think(steps: Sequence[object], history) -> bool:
         edits = sum(1 for s in recent if _is_edit_step(s))
         any_fail = any(_is_failed_exec(str(getattr(s, "result", "") or "")) for s in recent)
         return edits >= 3 and any_fail
-    if checks[-1].passed:
+    if is_green:
         return False
     if any(any(code in str(getattr(s, "result", "") or "") for code in _CONTRACT_HINT_CODES) for s in recent[-3:]):
         return True
@@ -272,12 +354,16 @@ def should_auto_think(steps: Sequence[object], history) -> bool:
     return any(cnt >= 3 for cnt in file_edits.values())
 
 
-def select_step_model(model, *, length_cutoffs: int, auto_think: bool, steps: Sequence[object], history):
-    """Choose the step's model profile: 1-step No-Think fallback on cutoff, or on-the-fly Think-ON on edit-thrash."""
+def select_step_model(model, *, length_cutoffs: int, auto_think: bool, steps: Sequence[object], history, is_continue: bool = False, think_cooldown: int = 0):
+    """Choose the step's model profile: No-Think on continue/cutoff/cooldown, or Think-ON on edit-thrash."""
     if not hasattr(model, "with_profile"):
         return model
+    if is_continue:
+        return model.with_profile(False, None, "continue_json")
     if length_cutoffs > 0:
         return model.with_profile(False, None, "cutoff_fallback")
+    if think_cooldown > 0:
+        return model
     if auto_think and should_auto_think(steps, history):
         return model.with_profile(True, None, "auto_think")
     return model

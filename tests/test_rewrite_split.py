@@ -141,3 +141,30 @@ def test_progress_budget_extension_recognizes_extension_edits() -> None:
         history=SimpleNamespace(entries=[]),
     )
     assert progress_budget_extension(run_ext) == 6
+
+
+def test_detect_large_rewrite_resets_on_auto_test_replace_and_noop() -> None:
+    """Scattered writes separated by auto-tests, surgical replaces, or no-ops must NOT falsely trigger write_thrash."""
+    rows = [
+        StepView(1, "", "write_file", {"path": "sheet/tokens.py", "content": "a"}, "wrote sheet/tokens.py (60 lines)"),
+        StepView(2, "", "write_file", {"path": "sheet/ast.py", "content": "b"}, "wrote sheet/ast.py (67 lines)\nAutomatic test check after 2 edits:\nTest suite: 27/31 passed"),
+        StepView(3, "", "write_file", {"path": "sheet/evaluate.py", "content": "c"}, "wrote sheet/evaluate.py (174 lines)"),
+        StepView(4, "", "replace", {"path": "sheet/parser.py", "old": "x", "new": "y"}, "replaced in sheet/parser.py"),
+        StepView(5, "", "write_file", {"path": "sheet/parser.py", "content": "d"}, "wrote sheet/parser.py (128 lines)"),
+        StepView(6, "", "write_file", {"path": "sheet/parser.py", "content": "d"}, "nothing changed: `new` is the same as `old`"),
+        StepView(7, "", "write_file", {"path": "sheet/parser.py", "content": "d"}, "nothing changed: `new` is the same as `old`"),
+        StepView(8, "", "write_file", {"path": "sheet/parser.py", "content": "e"}, "wrote sheet/parser.py (130 lines)"),
+    ]
+    assert detect_large_rewrite(rows) is None
+
+
+def test_autosplit_workspace_outline_shows_importers_and_archetypes(tmp_path: Path) -> None:
+    from locarness.autosplit import _SLICING_ARCHETYPES, _workspace_outline
+
+    (tmp_path / "sheet").mkdir()
+    (tmp_path / "sheet/tokens.py").write_text("def tokenize(s): return []\n")
+    (tmp_path / "sheet/parser.py").write_text("from .tokens import tokenize\ndef parse(s): return tokenize(s)\n")
+    outline = _workspace_outline(tmp_path, ["sheet"])
+    assert "sheet/tokens.py" in outline and "[used by: sheet/parser.py]" in outline
+    assert "Workflow Archetype Reference" in _SLICING_ARCHETYPES and "Pipeline / Dataflow Feature" in _SLICING_ARCHETYPES
+

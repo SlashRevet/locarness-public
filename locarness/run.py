@@ -56,11 +56,13 @@ from .step_turns import Asked, ask_step, step_turns
 from .run_prompt import PromptBuilder, system_text
 from .find_symbol import FIND_SYMBOL_ACTION
 from .refbook import REF_ACTION
-from .run_types import ACTIONS, EDITS, GREP_ACTION, RunConfig, RunOutcome, RunRefused, StepView
+from .run_types import ACTIONS, EDITS, GREP_ACTION, REPLACE_LINES_ACTION, RunConfig, RunOutcome, RunRefused, StepView
 from .sandbox import clip
 from .scripts import Scripts
 from .store import Store, StoreError, stored_step
 from .testhistory import CheckHistory
+from .tool_labels import apply_tool_labels, to_canonical_step
+from .triage import post_error_tail, select_step_model
 from .workspace import files_under
 
 
@@ -95,6 +97,7 @@ class Run(RunActions):
         self.known_external: set[str] = set()
         self.notices: list[str] = []
         self.steps: list[StepView] = []
+        self.history = CheckHistory()  # D-095: seeded at Step 0 by _accept0 when clean_feedback is on
         self.run_id = self._start_or_resume(resume_run_id, exchange_id)
         self.exchange_id = exchange_id
         self.current_sid: str | None = None
@@ -102,14 +105,13 @@ class Run(RunActions):
         shown = (cfg.write_roots if cfg.show_roots is None else cfg.show_roots) + self.hooks.write_roots() + self.hooks.show_roots()
         self.view = make_view(cfg.file_view, self.ws, shown, cfg)
         self._rank_view(cfg)
-        extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([FIND_SYMBOL_ACTION] if cfg.enable_find_symbol else []) + ([REF_ACTION] if cfg.ref_roots else [])
-        self.actions = [a for a in ACTIONS + extra if a.name not in self.hooks.hide_actions()]
-        self.schema = self.form.schema(self.actions)  # REPLY-run: D-013's action schema for json, None for template
+        extra = self.hooks.actions() + self.view.actions() + ([GREP_ACTION] if cfg.enable_grep else []) + ([FIND_SYMBOL_ACTION] if cfg.enable_find_symbol else []) + ([REF_ACTION] if cfg.ref_roots else []) + ([REPLACE_LINES_ACTION] if cfg.enable_replace_lines else [])
+        self._canon_actions = [a for a in ACTIONS + extra if a.name not in self.hooks.hide_actions()]
+        self.actions = apply_tool_labels(self._canon_actions, cfg.descriptive_tools)
+        self.schema = self.form.schema(self.actions, note_max_length=cfg.note_max_length)  # REPLY-run: D-013's action schema for json, None for template
         self.write_roots = cfg.write_roots + self.hooks.write_roots()
         self._reset_guards()
-        self.last_ev = ""
-        self.last_test = ""
-        self.done_summary = ""
+        self.last_ev = self.last_test = self.done_summary = ""
         self.start_files = self.file_hashes()
         if resume_run_id is not None:
             self._load_steps()
@@ -118,10 +120,9 @@ class Run(RunActions):
         elif notice := self.hooks.before_steps():  # LOOP-STAGES: the routine before, new runs only
             self.notices.append(notice)
         self.seen_states = {self._state(): len(self.steps)}
-        self.history = CheckHistory()  # D-095: each check's state and verdict; a resumed run starts empty and tests returns
         self.fed = [item_id]
         self.prompt = PromptBuilder(store, item_id, self.item, self.plan, cfg, self.ws, self.fed, system_text(
-            self.actions, self.hooks.rules(), cfg.role, self.form.rule()), self.view, self.form.closing())
+            self.actions, self.hooks.rules(), cfg.role, self.form.rule(), cfg.clean_feedback), self.view, self.form.closing())
 
     def _start_or_resume(self, resume_run_id: int | None, exchange_id: int | None) -> int:
         """A new run starts on a clean tree (D-035) after ACCEPT-0; a resumed one keeps its id."""
@@ -145,11 +146,11 @@ class Run(RunActions):
         self.stalled = False  # LOOP-5 ended the run
         self.green_done = False  # GREEN-1 (D-086) took a green repeat as done
         self.budget_done = False  # D-218: the final check at the budget's end took the state as done
-        self.auto_tests = 0  # LOOP-2b (D-090): test runs the harness made at the untested-edit threshold
+        self.auto_tests = self.think_cooldown = 0  # LOOP-2b + auto_think continue_turn cooldown
 
     def _with_limits(self, cfg: RunConfig) -> RunConfig:
-        """D-108 unit 5: the prompt's conventions carry the language's limits line when it has one."""
-        return replace(cfg, spec=self.lang.spec(cfg.spec)) if self.lang.limits_line else cfg
+        """D-108 unit 5: language limits + context-scaled default file_clip (24 KB at >=32K ctx)."""
+        return replace(cfg, spec=self.lang.spec(cfg.spec) if self.lang.limits_line else cfg.spec, file_clip=24000 if cfg.file_clip == 12000 and cfg.context_tokens >= 32768 else cfg.file_clip)
 
     def _rank_view(self, cfg: RunConfig) -> None:
         """D-116 (FEED-1): the view's ranking, the item's named files and goals files, once per run; a view without one
@@ -171,17 +172,16 @@ class Run(RunActions):
         """Rebuild the run's history from the store (resume)."""
         for row in self.store.run_steps(self.run_id):
             note, action, args = "", "", {}
-            if row["valid"] and row["action"] and (data := stored_step(row)) is not None:  # D-201: either reply form
-                checked = validate(data, self.actions)
-                if not isinstance(checked, str):
-                    action, args, note = checked
+            if row["valid"] and row["action"] and (data := stored_step(row)) is not None:
+                checked = validate(data, self._canon_actions)
+                if isinstance(checked, str) and self.cfg.descriptive_tools: checked = to_canonical_step(validate(data, self.actions), True)
+                if not isinstance(checked, str): action, args, note = checked
             result = row["result"] or "(no result recorded: the harness stopped during this action)"
             self.steps.append(StepView(len(self.steps) + 1, note, action, args, self.view.keep(action, result)))
             if action in EDITS:
                 self.own_writes.add(str(Path(args["path"])))
-        self.circles = sum(1 for s in self.steps if "LOOP: the files" in s.result)
-        if self.git:
-            self.known_external = set(gitops.changed_files(self.ws)) - self.own_writes
+        self.circles = sum(1 for s in self.steps if "LOOP: the files" in s.result or "Files returned to the exact state" in s.result)
+        if self.git: self.known_external = set(gitops.changed_files(self.ws)) - self.own_writes
         self.notices.append(f"The harness restarted; this run resumes after step {len(self.steps)}. Check the current files before continuing.")
 
     # -- state -----------------------------------------------------------------------------------
@@ -212,7 +212,7 @@ class Run(RunActions):
 
     def step(self, n: int) -> str | None:
         self._check_external()
-        messages, est = self.prompt.build(self.steps, self.notices, self.hooks.tail())
+        messages, est = self.prompt.build(self.steps, self.notices, self.hooks.tail() + post_error_tail(self.steps))
         self.notices = []
         if est > self.cfg.context_tokens - self.cfg.output_reserve:
             self._record(messages, None, "", {}, f"prompt does not fit: ~{est} tokens", False)
@@ -234,6 +234,7 @@ class Run(RunActions):
                 self._record(messages, None, "", {}, f"model call failed: {e}", False)
                 return "error"
         self.prompt.calibrate(messages, getattr(asked.c, "prompt_tokens", 0))
+        self.think_cooldown = 2 if asked.first is not None else max(0, self.think_cooldown - 1)
         messages, c, data, err = asked.sent, asked.c, asked.data, asked.err  # the conversation the step ended on (a continued step's follow-up)
         if c.finish_reason == "length" and data is None:  # STEP-1
             from .rewrite_split import cutoff_result_message
@@ -266,14 +267,14 @@ class Run(RunActions):
         return end
 
     def _complete(self, messages: list[dict], max_tokens: int) -> tuple[Completion, object, str | None]:
-        """One step call, read by the run's reply form (D-201): the completion, the step object or None, the read error."""
-        from .triage import select_step_model
-        c = select_step_model(self.model, length_cutoffs=self.length_cutoffs, auto_think=self.cfg.auto_think, steps=self.steps, history=self.history).complete(messages, self.schema, max_tokens=max_tokens, temperature=0.3, sampling=self.cfg.sampling)
-        data, err = self.form.read(c.text, self.actions)  # REPLY-read: D-201
-        return c, data, err
+        """One step call, read by the run's reply form (D-201)."""
+        is_cont = bool(messages) and messages[-1].get("content") == self.form.continue_line()
+        m = select_step_model(self.model, length_cutoffs=self.length_cutoffs, auto_think=self.cfg.auto_think, steps=self.steps, history=self.history, is_continue=is_cont, think_cooldown=self.think_cooldown)
+        cap = min(max_tokens, self.cfg.auto_think_max_tokens) if (self.cfg.auto_think_max_tokens and m is not self.model and not is_cont and self.length_cutoffs == 0) else max_tokens
+        return (c := m.complete(messages, self.schema, max_tokens=cap, temperature=0.3, sampling=self.cfg.sampling)), *self.form.read(c.text, self.actions)
 
     def _checked(self, data: object, err: str | None) -> tuple[str, dict, str] | str:
-        return validate(data, self.actions) if data is not None else f"{self.form.unreadable}: {err}"
+        return to_canonical_step(validate(data, self.actions) if data is not None else f"{self.form.unreadable}: {err}", self.cfg.descriptive_tools)
 
     def _repair(self, messages: list[dict], first: Completion, error: str, est: int, max_out: int):
         """D-201: a reply that does not read goes back once inside the step, with the form's repair message; the first
@@ -294,8 +295,7 @@ class Run(RunActions):
         return c, self._checked(data, err), True
 
     def _mark_repair(self, sid: str, repaired: bool) -> None:
-        if repaired:
-            self.store.add_metric(sid, "repair_turn", 1)
+        if repaired: self.store.add_metric(sid, "repair_turn", 1)
 
     def _mark_turns(self, sid: str, asked: Asked) -> None:
         """D-215: a continued step says so and keeps the first call's own numbers (the merged completion carries the sums); a

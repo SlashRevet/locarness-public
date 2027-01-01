@@ -1,35 +1,21 @@
-"""D-098 (R-081, R-089, R-090): what an edit would leave in a Python file, found by code before or right after it lands.
-
-Two findings only, the ones the offline study found harmful (EXPERIMENTS.md, R-081): a file that no longer parses
-(refused before it is written, R-090: no broken state the model can misread, E13's `'"":` read as correct five times),
-and a method the edit took out of its class while the class still calls it (E16 `pl-history-r1`, `-r2`). Not reported,
-by the same study: a name used before it is defined (work in progress) and a method removed and no longer called (a
-rewrite). Each finding carries a code for counting (R-083: the store and the summary, never the prompt). The method
-finding is a hint (R-095, R-096): a class that can get members from outside its own body is not checked.
-"""
+"""D-098: pre-edit Python syntax/top-level-NameError refusals and post-edit AST hints (`missing_methods`, `undefined_names`)."""
 from __future__ import annotations
 
 import ast
 import builtins
 import posixpath
+import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
-from .hints import (
-    ANCHORED_REGEX,
-    DROPPED_CODE,
-    VARARG_SIG_CHANGE,
-    anchored_regex_match as _anchored_regex_match,
-    dropped_code as _dropped_code,
-    run_pluggable_hints,
-    vararg_sig_changed as _vararg_sig_changed,
-)
+from .hints import ANCHORED_REGEX, DROPPED_CODE, VARARG_SIG_CHANGE, anchored_regex_match as _anchored_regex_match, dropped_code as _dropped_code, run_pluggable_hints, vararg_sig_changed as _vararg_sig_changed
 from .run_types import EDITS
 
 SYNTAX = "EDIT-SYNTAX"
 MISSING_METHOD = "EDIT-MISSING-METHOD"
 UNDEFINED_NAME = "EDIT-UNDEFINED-NAME"
-LANDED = ("replaced in ", "wrote ", "appended ")  # the result lines of an edit that was applied
+LANDED = ("replaced in ", "replaced lines ", "wrote ", "appended ")  # the result lines of an edit that was applied
+_GUTTER_RE = re.compile(r"^\s*\d+│ ?")
 
 
 @dataclass(frozen=True)
@@ -66,19 +52,45 @@ def _stmt_bound(stmt: ast.AST) -> set[str]:
     return bound
 
 
-def _top_level_name_error(before: str | None, after: str, path: str) -> Finding | None:
-    new = ast.parse(after)
-    mod_def = set(dir(builtins)) | {"__name__", "__file__", "__all__", "__doc__", "__package__", "__annotations__"} | ({n for n, _ in _undef_in(before)} if before else set())
-    for stmt in new.body:
+def _is_type_checking(stmt: ast.AST) -> bool:
+    if not isinstance(stmt, ast.If):
+        return False
+    t = stmt.test
+    return (isinstance(t, ast.Name) and t.id == "TYPE_CHECKING") or (isinstance(t, ast.Attribute) and t.attr == "TYPE_CHECKING")
+
+
+def _top_level_undef(source: str) -> list[tuple[str, int]]:
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return []
+    mod_def = set(dir(builtins)) | {"__name__", "__file__", "__all__", "__doc__", "__package__", "__annotations__"}
+    out: list[tuple[str, int]] = []
+    for stmt in tree.body:
+        if _is_type_checking(stmt):
+            continue
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             mod_def.add(stmt.name)
+        elif hasattr(ast, "TypeAlias") and isinstance(stmt, ast.TypeAlias):
+            mod_def.add(stmt.name.id)
         elif isinstance(stmt, (ast.Import, ast.ImportFrom)):
             mod_def.update(a.asname or a.name.split(".")[0] for a in stmt.names)
         else:
-            local_ok = mod_def | _stmt_bound(stmt)
-            mod_def.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
-            if bad := next((n for n in ast.walk(stmt) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and n.id not in local_ok), None):
-                return Finding(SYNTAX, f"{path}:{bad.lineno} uses undefined `{bad.id}` at module top level (would raise NameError on import; use `replace` inside a function)")
+            bound = _stmt_bound(stmt)
+            local_ok = mod_def | bound
+            skip_ids = set(id(x) for x in ast.walk(stmt.annotation)) if isinstance(stmt, ast.AnnAssign) and stmt.annotation is not None else set()
+            for n in ast.walk(stmt):
+                if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in skip_ids and n.id not in local_ok:
+                    out.append((n.id, n.lineno))
+            mod_def.update(bound)
+    return out
+
+
+def _top_level_name_error(before: str | None, after: str, path: str) -> Finding | None:
+    old_bad = {n for n, _ in _top_level_undef(before)} if before else set()
+    for name, lineno in _top_level_undef(after):
+        if name not in old_bad:
+            return Finding(SYNTAX, f"{path}:{lineno} uses undefined `{name}` at module top level (would raise NameError on import; use `replace` inside a function)")
     return None
 
 
@@ -129,10 +141,32 @@ def _replace_unique_indent(before: str, old: str, new: str) -> str | None:
     return "".join(bl[:k]) + rep + "".join(bl[k + len(ol) :])
 
 
+def _apply_replace_lines(path: str, args: dict, before: str | None) -> tuple[str | None, str]:
+    """Replace 1-based inclusive line span `start_line..end_line` with `new` (strips accidental `N│ ` gutters)."""
+    if before is None:
+        return None, f"no such file: {path}"
+    bl = before.splitlines(keepends=True)
+    n = len(bl)
+    a, b = int(args["start_line"]), int(args["end_line"])
+    if a < 1 or b < a or b > n:
+        return None, f"{path} has {n} lines; invalid line range {a}-{b} (must be 1 <= start_line <= end_line <= {n})"
+    eol = "\r\n" if (bl and bl[0].endswith("\r\n")) else "\n"
+    trailing_eol = bl[b - 1].endswith(("\n", "\r\n")) or b < n
+    raw_new = args["new"]
+    if raw_new == "":
+        rep = ""
+    else:
+        nl = [_GUTTER_RE.sub("", ln) if _GUTTER_RE.match(ln) else ln for ln in raw_new.splitlines()]
+        rep = eol.join(nl) + (eol if (nl and trailing_eol) else "")
+    return "".join(bl[: a - 1]) + rep + "".join(bl[b:]), f"replaced lines {a}-{b} in {path}"
+
+
 def apply_edit(name: str, args: dict, before: str | None) -> tuple[str | None, str]:
-    """The text an edit (`replace`, `append_file`, `write_file`) leaves, with its result line; `None` and the error line
+    """The text an edit (`replace`, `replace_lines`, `append_file`, `write_file`) leaves, with its result line; `None` and the error line
     when it cannot land. One source for the loop and the offline replay (R-109)."""
     path = args["path"]
+    if name == "replace_lines":
+        return _apply_replace_lines(path, args, before)
     if name == "replace":
         if before is None:
             return None, f"no such file: {path}"

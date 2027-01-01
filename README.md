@@ -91,9 +91,9 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 
 ## Roadmap
 
-- **`v0.1` (Current Release):** Stateless harness, 8-tool Slice MCP (`init_repo`, `propose_slices`, `run_slices`, `F-###` self-repair, `loop_collapse` checkpoint-resume, cloud escalation bundles), 1-command Linux/Windows setup, and auditable benchmark receipts.
-- **`v0.2` (Hardening & Full SWE-bench Waves):** Incorporate community feedback, add **git worktree isolation** for MCP `run_slices`, **adaptive per-slice test timeouts**, a **deterministic `propose_slices` token-budget gate**, **`lc stats` local telemetry/savings summary**, and run **Full Locarness** on **SWE-bench Verified** in per-repo waves (`N=50–100+`) with warm Docker/KV caches.
-- **`v0.3` (Multi-Language & GBA Recompile Stress Test):** Add first-class **TypeScript & C/C++** verification digests/`edge_audit`, and stress-test Locarness end-to-end on a full small **GBA static recompile** — publishing **benchmark metrics, failure-pattern catalogue, and verification results only** (no game/ROM code), proof-checked against an existing private reference recompile.
+- **`v0.1` – `v0.2`:** Stateless harness, 8-tool Slice MCP, `autosplit`, `read_ref`, `scope_heal`, `lc headless --local-exec`, and auditable benchmark receipts.
+- **`v0.3.0` – `v0.3.1` (Current Release):** Full GBA recompile stress test (`885/885` solo, `7/7` greenfield slices), `clean_feedback` + `descriptive_tools`, `#36` Layer 1 Slicing Archetypes, `#37` Best-Checkpoint & Cross-Restart Ratchet, `NOOP-CIRCUIT`, simplified 3-stage recovery (`9B Q8`: `47.9% → 89.0%` hidden, `7/8 ACC`, `0` reg; `27B Q2`: `8/8 FULL`, `93` final steps), and configurable `note_max_length` for capability-tier tuning.
+- **`v0.4.0` (Next):** Larger real-repo **SWE-bench Verified / Terminal-Bench** validation + **#40 Capability-Tier Presets (`small | medium | large`)**, cleaned-up `.locarness/config.toml`, and `lc doctor` zero-cloud setup wizard.
 
 ## Documentation
 
@@ -111,4 +111,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `b93cc2ad9b03b27b0de8036571757296e2d92757`.
+Built from private commit `5d7cd4eb7816eef273b22ecd96cd1a1a42d1fe99`.

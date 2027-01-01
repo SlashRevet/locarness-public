@@ -24,10 +24,17 @@ class CheckHistory:
 
     def __init__(self) -> None:
         self.checks: list[Check] = []
+        self.by_label: dict[str, tuple[int, frozenset[str]]] = {}
 
     def record(self, step: int, state: str, green: bool, failing: list[str] | tuple[str, ...] = (),
                lines: list[str] | tuple[str, ...] = ()) -> None:
         self.checks.append(Check(step, state, green, frozenset(failing), tuple(lines)))
+
+    def record_label(self, label: str, step: int, failing: list[str] | tuple[str, ...] = ()) -> None:
+        self.by_label[label] = (step, frozenset(failing))
+
+    def previous_label(self, label: str) -> tuple[int, frozenset[str]] | None:
+        return self.by_label.get(label)
 
     def verdict(self, state: str) -> bool | None:
         return next((c.green for c in reversed(self.checks) if c.state == state), None)
@@ -44,14 +51,32 @@ class CheckHistory:
 _IMPORT_FAILED = "unittest.loader._FailedTest."  # unittest's id for a test module that did not import
 
 
-def newly_red(failing: list[str] | tuple[str, ...], previous: Check | None) -> frozenset[str]:
-    """D-095 step B (R-059, R-181): the failing tests that were not failing at the previous check. A test whose module
-    did not import at that check never ran there, so it is not newly red; with no previous check nothing is."""
-    if previous is None:
+def newly_red_for(failing: list[str] | tuple[str, ...], prev_failing: frozenset[str] | None) -> frozenset[str]:
+    """Tests failing now that were not failing in `prev_failing` (excluding modules that failed to import before)."""
+    if prev_failing is None:
         return frozenset()
-    unimported = {f[len(_IMPORT_FAILED):] for f in previous.failing if f.startswith(_IMPORT_FAILED)}
-    return frozenset(f for f in failing if f not in previous.failing
+    unimported = {f[len(_IMPORT_FAILED):] for f in prev_failing if f.startswith(_IMPORT_FAILED)}
+    return frozenset(f for f in failing if f not in prev_failing
                      and not any(f.startswith(module + ".") for module in unimported))
 
 
-__all__ = ["Check", "CheckHistory", "newly_red"]
+def newly_passing_for(failing: list[str] | tuple[str, ...], prev_failing: frozenset[str] | None) -> frozenset[str]:
+    """Tests that failed in `prev_failing` and now pass (guards against import-crash masking)."""
+    if not prev_failing:
+        return frozenset()
+    cur = frozenset(failing)
+    now_unimported = {f[len(_IMPORT_FAILED):] for f in cur if f.startswith(_IMPORT_FAILED)}
+    return frozenset(
+        f for f in prev_failing
+        if not f.startswith(_IMPORT_FAILED) and f not in cur
+        and not any(f.startswith(module + ".") for module in now_unimported)
+    )
+
+
+def newly_red(failing: list[str] | tuple[str, ...], previous: Check | None) -> frozenset[str]:
+    """D-095 step B (R-059, R-181): the failing tests that were not failing at the previous check. A test whose module
+    did not import at that check never ran there, so it is not newly red; with no previous check nothing is."""
+    return newly_red_for(failing, previous.failing if previous is not None else None)
+
+
+__all__ = ["Check", "CheckHistory", "newly_passing_for", "newly_red", "newly_red_for"]

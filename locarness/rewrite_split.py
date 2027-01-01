@@ -112,7 +112,7 @@ def large_rewrite_refusal(
     return (
         f"not applied: `{path}` already exists ({n_lines} lines). Do NOT rewrite large files with `{write_act}` "
         f"(risks token cutoff). Sections: {outline}. "
-        f"Inspect the target span with `{read_act}` and edit surgically with `{replace_act}`, "
+        f"use `{read_act}` to inspect the target span and `{replace_act}` to edit surgically, "
         f"or extend incrementally with `{append_act}`."
     )
 
@@ -167,8 +167,16 @@ def _row_fields(row: object) -> tuple[str, dict, str, str]:
     )
 
 
+def _has_test_output(res: str) -> bool:
+    return any(tok in res for tok in ("Automatic test check", "Test suite:", "Task goals:", "Earlier feature checks:", "Syntax check"))
+
+
 def _is_exec_step(act: str, res: str) -> bool:
-    return act in _EXEC_ACTIONS or res.lstrip().startswith("exit ")
+    head = res.lstrip()
+    return act in _EXEC_ACTIONS or head.startswith("exit ") or _has_test_output(res)
+
+
+_SURGICAL_ACTIONS = frozenset({"replace", "c_replace", "replace_lines", "append_file", "c_append"})
 
 
 def detect_large_rewrite(step_rows: Sequence[object]) -> LargeRewriteSignal | None:
@@ -196,13 +204,17 @@ def detect_large_rewrite(step_rows: Sequence[object]) -> LargeRewriteSignal | No
             key = path or "<large file>"
             refused[key] = refused.get(key, 0) + 1
         if act in _WRITE_ACTIONS:
-            consec_writes += 1
-            if path and path not in untested_paths:
-                untested_paths.append(path)
-            if consec_writes > max_untested:
-                max_untested = consec_writes
-                best_thrash_paths = list(untested_paths)
-        elif _is_exec_step(act, res):
+            if not res.startswith("nothing changed:"):
+                consec_writes += 1
+                if path and path not in untested_paths:
+                    untested_paths.append(path)
+                if consec_writes > max_untested:
+                    max_untested = consec_writes
+                    best_thrash_paths = list(untested_paths)
+            if _has_test_output(res):
+                consec_writes = 0
+                untested_paths = []
+        elif _is_exec_step(act, res) or act in _SURGICAL_ACTIONS:
             consec_writes = 0
             untested_paths = []
 

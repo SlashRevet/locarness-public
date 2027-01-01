@@ -68,10 +68,25 @@ def _extract_json(text: str) -> dict | None:
         return None
 
 
+def _has_audit_harness_error(output: str) -> bool:
+    """True if any ERROR block in unittest output originates inside the generated audit test itself."""
+    audit_toks = (AUDIT_FILE, Path(AUDIT_FILE).name, "edge_audit", "/unittest/", "/importlib/", "<frozen", "<string>")
+    for block in output.split("=" * 40):
+        if "ERROR:" not in block:
+            continue
+        frames = re.findall(r'File "([^"]+)"', block)
+        if not frames or any(tok in frames[-1] for tok in audit_toks):
+            if _HARNESS_ERR_RE.search(block):
+                return True
+    return False
+
+
 def classify_edge_result(exit_code: int, output: str) -> str:
     """Distinguish a genuine assertion failure or implementation crash from a buggy generated test."""
     if exit_code == 0:
         return "pass"
+    if _has_audit_harness_error(output):
+        return "harness_error"
     if "FAIL:" in output or "AssertionError" in output:
         return "assertion_fail"
     if "ERROR:" in output:
