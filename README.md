@@ -5,32 +5,7 @@
 > **Why Locarness? (The Two Truck Drivers)**  
 > Picture two truck drivers given the same delivery route with the same broken gear: a coffee-stained paper map and a trailer that barely holds the cargo. The veteran driver (a frontier or 100B+ model) still makes it to the destination, while the less experienced driver (a small, heavily quantized local model) takes a wrong turn and loses half the load. Instead of spending months retraining the rookie, you upgrade the equipment: **GPS navigation** (AST symbol retrieval), **clear maps for the roads under the coffee stain** (`read_ref` reference manuals), **a modern truck** (stateless prompts, `autosplit`, and `scope_heal`), and **locked cargo straps** (`write_roots`, Docker test gates, and git rollback). Suddenly the veteran finishes faster, and the rookie delivers the entire load safely with zero cargo lost. **That is Locarness**: we do not claim to make a small model's weights smarter, we extract the latent capability already inside them with better engineering infrastructure. *(Why this works against quantization error compounding, backed by our `8/24 → 23/24` and `59/80 → 4` receipts: [docs/MILESTONE_JOURNEY.md](docs/MILESTONE_JOURNEY.md).)*
 
-```mermaid
-flowchart LR
-    Plan["1. Plan & AST Index\ninit_repo · Import Order"]
-    Loop["2. Stateless Loop\nFresh Prompt · write_roots"]
-    LLM["Local LLM (/v1)\n16K · Thinking OFF"]
-    Gate{"3. Docker Gate\nTests + Prove"}
-    Commit["Clean Git Commit\n0 Regressions"]
-
-    Fix["4. F-### Repair (1-2x)\nAST Slice · Checkpoint"]
-    Promote["Promote Test + D-###"]
-    Esc["escalation_F-###.md\nOptional Cloud Diff"]
-    Rollback["Safe Git Rollback\n0 Broken Code"]
-
-    Plan --> Loop --> Gate
-    Loop <--> LLM
-    Gate -- Pass --> Commit
-    Gate -- Fail --> Fix
-    Fix -- Pass --> Promote --> Commit
-    Fix -- Cap --> Esc
-    Esc -- Patch --> Gate
-    Esc -- Stop --> Rollback
-
-    style Commit fill:#1b4332,stroke:#52b788,color:#ffffff
-    style Gate fill:#1d3557,stroke:#457b9d,color:#ffffff
-    style Rollback fill:#4a1c1c,stroke:#e63946,color:#ffffff
-```
+![Locarness v0.3 Architecture](docs/assets/locarness_architecture.png)
 
 **Why Locarness?**
 - **Make 2-bit models match 4-bit MoEs:** On isolated multi-file tasks, a **9.3 GB 2-bit dense model (`Qwen3.8-27B Q2_K_XL`)** under Locarness hits **95.8% (23/24)** — matching a **34 GB 4-bit MoE (`Qwen4-35B-A3B UD-Q4_K_XL`)** and jumping **+62.5 points** over its own Plain baseline (`33.3%`).
@@ -126,4 +101,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `9639b5c67b2d0028c9948a280bfe70902d41fea8`.
+Built from private commit `ee0d1edcd6968668688c11c54866f8365c9a4d7e`.
