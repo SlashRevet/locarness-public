@@ -2,22 +2,29 @@
 
 **A stateless, test-verified coding harness for local LLMs. Deterministic code, not the model, decides when a task is done.**
 
-> **Why Locarness? (The Two Truck Drivers)**  
-> Picture two truck drivers given the same delivery route with the same broken gear: a coffee-stained paper map and a trailer that barely holds the cargo. The veteran driver (a frontier or 100B+ model) still makes it to the destination, while the less experienced driver (a small, heavily quantized local model) takes a wrong turn and loses half the load. Instead of spending months retraining the rookie, you upgrade the equipment: **GPS navigation** (AST symbol retrieval), **clear maps for the roads under the coffee stain** (`read_ref` reference manuals), **a modern truck** (stateless prompts, `autosplit`, and `scope_heal`), and **locked cargo straps** (`write_roots`, Docker test gates, and git rollback). Suddenly the veteran finishes faster, and the rookie delivers the entire load safely with zero cargo lost. **That is Locarness**: we do not claim to make a small model's weights smarter, we extract the latent capability already inside them with better engineering infrastructure. *(Why this works against quantization error compounding, backed by our `8/24 → 23/24` and `59/80 → 4` receipts: [docs/MILESTONE_JOURNEY.md](docs/MILESTONE_JOURNEY.md).)*
+> **Why Locarness? (The Horse & the Harness)**  
+> A bad harness chokes the horse and rubs spikes into its shoulders — half its strength goes into fighting the gear instead of pulling the wagon. A well-engineered harness distributes the load cleanly so the **same horse** pulls a far heavier wagon without breaking stride. **Same local model (the horse), same codebase (the wagon)** — Locarness replaces a noisy chat loop with stateless prompts, AST retrieval, sandboxed test gates, and a Best-Checkpoint Ratchet. *(Full story & receipts: [docs/MILESTONE_JOURNEY.md](docs/MILESTONE_JOURNEY.md).)*
 
 ![Locarness v0.3 Architecture](docs/assets/locarness_architecture.png)
 
-**Why Locarness?**
-- **Make 2-bit models match 4-bit MoEs:** On isolated multi-file tasks, a **9.3 GB 2-bit dense model (`Qwen3.8-27B Q2_K_XL`)** under Locarness hits **95.8% (23/24)** — matching a **34 GB 4-bit MoE (`Qwen4-35B-A3B UD-Q4_K_XL`)** and jumping **+62.5 points** over its own Plain baseline (`33.3%`).
-- **Make 12–16 GB consumer GPUs viable for real coding:** Run at **16K context with thinking OFF** — replacing growing chat histories with AST-scoped prompts, Docker-sandboxed tests, `write_roots` locks, and automatic git rollback (**0 accepted regressions** across 312 runs).
+## 3-Way Control: Same 9.15 GB 2-Bit Weights (`Qwen3.8-27B Q2_K_XL`)
+
+![Qwen3.8-27B Q2 Control and Capability-Tier Speedup](docs/assets/27b_control_and_tier.png)
+
+| Arm (Same 2-Bit Weights, 12 GB VRAM Fit) | Tasks Fully Right | Hidden Tests Passed | Regressions | Output Tokens | Wall Time |
+|---|---:|---:|---:|---:|---:|
+| **Plain (Think ON)** *(16K)* | 8 / 24 (33.3%) | 80 / 219 (36.5%) | 0 | 861,997 | 167.4m |
+| **Plain (No-Think)** *(16K)* | 9 / 24 (37.5%) | 179 / 219 (81.7%) | **36** | 202,306 | **29.6m** |
+| **Locarness `v0.1` (No-Think)** *(16K)* | **23 / 24 (95.8%)** | **218 / 219 (99.5%)** | **0** | **92,459** | 36.6m |
+| **Locarness `v0.3.2` (27B-Tier)** *(32K, 1×8)* | **8 / 8 (100.0%)** | **73 / 73 (100.0%)** | **0** | — | **17.7m** *(93 steps)* |
+
+Turning thinking **OFF** eliminates low-bit quantization overthinking (`36.5% → 81.7%` hidden tests, **5.6× faster**), yet Plain still stops at "mostly right" (`9/24` tasks, `36` regressions). Adding **Locarness** on the exact same 2-bit weights closes the gap to **`95.8%–100%`**, **`0` regressions**, and **9.3× fewer output tokens** than Plain (Think ON).
 
 ## Visual Highlights (`v0.3.2`)
 
-> **Same weights, pure harness lift:** Below are real, unedited results measured on a single consumer RTX 5080 (16 GB) across `Qwen3.5-9B Q8_0`, `Qwen3.8-27B Q2_K_XL` (9.15 GB 2-bit), and `Qwen4-35B-A3B STQ-3` (full tables & reproduction commands in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+> **Same weights, pure harness lift:** Unedited results on a single consumer RTX 5080 (16 GB) across `Qwen3.5-9B Q8_0`, `Qwen3.8-27B Q2_K_XL`, and `Qwen4-35B-A3B STQ-3` (full tables & reproduction commands in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
 
 ![Qwen3.5-9B Q8_0 Pure Harness Lift](docs/assets/9b_harness_lift.png)
-
-![Qwen3.8-27B Q2 Control and Capability-Tier Speedup](docs/assets/27b_control_and_tier.png)
 
 ![Terminal-Bench 2.1 gen20 v11 vs v14](docs/assets/tb21_v11_vs_v14.png)
 
@@ -28,7 +35,7 @@ Every step, tool call, diff, test digest, and `F-###` repair attempt is stored i
 
 ## Headline Results
 
-> **Benchmark version note:** The Spreadsheet Probe (`3×8`, 13 models), 3-Way Control Test, and SWE-bench Verified pilot below were recorded on **`Locarness v0.1.x` (`2026-11-26` baseline)** — *before* `v0.2.0–v0.2.4` added `autosplit`, `read_ref`, `scope_heal`, `triage`, and C/C++ `namespan`. Newer `v0.2.x` runs (such as the GBA stress test and Windows `1×8` reproduction) are tagged with their exact version in their respective docs.
+> **Benchmark version note:** The Spreadsheet Probe (`3×8`, 13 models) and SWE-bench Verified pilot below were recorded on **`Locarness v0.1.x` (`2026-11-26` baseline)** — *before* `v0.2.x–v0.3.2` added `autosplit`, `read_ref`, `scope_heal`, `#37` Ratchet, and simplified 3-stage recovery. Newer `v0.2.x–v0.3.2` runs (9B `89%`, 27B `93` steps, TB 2.1 `gen20` `65%`, GBA stress test) are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 - **Spreadsheet Probe Suite (Full Locarness `v0.1.x` — 8 tasks × 3 rounds = 24 runs/model, Docker-scored):**
 - **SWE-bench Verified Pilot (Lightweight `v0.1.x` AST/gate adapter — 30 stratified tasks, 28 runnable, official `swebench==4.0.4` grader):**
@@ -41,16 +48,6 @@ Every step, tool call, diff, test digest, and `F-###` repair attempt is stored i
 | **Qwen4-35B-A3B `UD-Q4_K_XL`** *(Full, 2×3090)* | **23 / 24 (95.8%)** | 21 / 24 (87.5%) | **0** vs 0 | **1.5× faster** |
 | **All 13 probe models** *(312 Full Locarness runs)* | — | — | **0** vs **463** | — |
 | **SWE-bench Verified pilot** *(Lite adapter, N=28)* | **10 / 28 (35.7%)** | 9 / 28 (32.1%) | `0` infra errors | **5.76× faster · 11.6× fewer tokens** |
-
-## 3-Way Control Test: Why Thinking Hurts 2-Bit Quants (`Qwen3.8-27B Q2_K_XL`, 9.3 GB)
-
-| Arm (16K Context, Same 2-Bit Weights) | Tasks Fully Right | Hidden Tests Passed | Regressions | Output Tokens | Wall Time |
-|---|---:|---:|---:|---:|---:|
-| **Plain (Think ON)** | 8 / 24 (33.3%) | 80 / 219 (36.5%) | 0 | 861,997 | 167.4m |
-| **Plain (No-Think)** | 9 / 24 (37.5%) | 179 / 219 (81.7%) | **36** | 202,306 | **29.6m** |
-| **Locarness (No-Think)** | **23 / 24 (95.8%)** | **218 / 219 (99.5%)** | **0** | **92,459** | 36.6m |
-
-Turning thinking **OFF** eliminates low-bit quantization overthinking (`36.5% → 81.7%` hidden tests, **5.6× faster**), yet Plain still stops at "mostly right" (`9/24` tasks, `36` regressions). Adding **Locarness** on the exact same No-Think 2-bit model closes the gap to **`218/219` (99.5%)** hidden tests, **`23/24` (95.8%)** tasks, **`0` regressions**, and **9.3× fewer output tokens** than Plain (Think ON).
 
 ## Token Economics & Overhead
 
@@ -101,4 +98,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `ee0d1edcd6968668688c11c54866f8365c9a4d7e`.
+Built from private commit `5af3547b8f30483a2a16f558826e0f20aaf6ba4e`.
