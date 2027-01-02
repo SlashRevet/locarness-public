@@ -30,6 +30,10 @@
 
 > **What remained 100% untouched:** Zero human slicing and zero human C implementation code across every wave — `27B Q2` self-planned all 21 slices in `gba-autosplit-test` and all 13 slices (6 + 7) in `gba-clean-v024`, and wrote every line of C11 implementation itself.
 
+### Verified Frame Output (`gba-clean-v024`, Frame 120 — 100% Model-Written C11 Emulator)
+
+![GBA Clean-Contract Boot Frame 120](assets/gba_boot_frame.png)
+
 ---
 
 ## 2. Explaining the Runs

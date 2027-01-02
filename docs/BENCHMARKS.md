@@ -263,6 +263,48 @@ Isolating the exact individual and combined impact of Locarness mechanisms and t
 
 ---
 
+## 2.8 Simplified 3-Stage Recovery, Capability-Tier Rulings & Terminal-Bench 2.1 `gen20` `v14` (`v0.3.1`–`v0.3.2`, 2027-01-01–02)
+
+### A. `Qwen3.5-9B Q8_0` Full 8-Task Progression (Same Weights, Pure Harness Lift)
+
+![Qwen3.5-9B Q8_0 Pure Harness Lift](assets/9b_harness_lift.png)
+
+| Run (`Qwen3.5-9B Q8_0`, `32K` ctx) | FULL | Acc | Hidden (73) | Regressions | Invalid | Wall Time | Key Change |
+|---|---:|---:|---:|---:|---:|---:|---|
+| `pl-9b-abl-r0-min5` (Baseline) | 1/8 | 2/8 | 35/73 (47.9%) | 67 | — | 15.1m | Minimal 5-tool loop, no hooks/guards |
+| `pl-9b-abl-r4-v2` | 2/8 | 4/8 | 44/73 (60.3%) | 46 | — | 78.0m | Guards + `--auto-think --role T_POS` |
+| `pl-9b-abl-audit-v1` (Option 1) | 4/8 | 5/8 | 51/73 (69.9%) | 8 | 13 | 154.2m | Hunk echo + `--locals` + refreshed repair brief |
+| `pl-9b-abl-v7-lean` (`7c69b89`) | 5/8 | 5/8 | 56/73 (76.7%) | **0** | **0** | 137.7m | `#37` Best-Checkpoint Ratchet + `--edge-audit` OFF |
+| **`pl-9b-abl-v9-simple` (`75751e2`)** | **5/8** | **7/8** | **65/73 (89.0%)** | **0** | **0** | **147.3m** | **Simplified 3-Stage Recovery (`Attempt 1 → Repair Try 1–2 → Cross-Restart Attempt 2`), `NOOP-CIRCUIT=3`, `--no-self-rescue`** |
+
+*Per-item `v9-simple`: `E06` 8/9 (`424s`), `E08` **6/6★** (`892s`), `E09` **11/11★** (`899s`, first-ever FULL), `E11` 7/8 (`426s`), `E13` **10/10★** (`2077s`), `E15` 4/10 (`2049s`), `E16` **9/9★** (`2049s`), `E19` **10/10★** (**`21.7s`**, 4 steps).*
+
+### B. `Qwen3.8-27B UD-Q2_K_XL` (9.15 GB 2-Bit) Capability-Tier A/B
+
+![Qwen3.8-27B Q2 Control and Capability-Tier Speedup](assets/27b_control_and_tier.png)
+
+| Run (`Qwen3.8-27B Q2`, `32K` ctx) | FULL | Hidden (73) | Reg | Inv | Final Steps | E06–E16 Time | Total Time |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `pl-27b-q2-all8-7fa63b0-r1..r3` (avg) | 8/8 | 73/73 (100%) | 0 | 0 | 114.3 | ~10.0m | 12.3m |
+| `pl-27b-q2-v9-simple` (9B knobs) | 8/8 | 73/73 (100%) | 0 | 0 | 99 | 26.1m | 27.5m |
+| **`pl-27b-q2-v9-27btier` (`7c5901b`)** | **8/8** | **73/73 (100%)** | **0** | **0** | **93** | **11.7m (-55%)** | **17.7m (-36%)** |
+
+- **Empirical Capability-Tier Ruling (#39):** Keeping the Universal Signal Core (`clean_feedback`, `descriptive_tools`, AST hints, `#37` Ratchet) cut 27B steps (`114.3 → 93`, `E15`: `33 → 15` steps), while flipping 27B-tier knobs (`files_first=true`, `--auto-think` OFF on Attempt 1, `note_max_length=700`) cut `E06–E16` wall time **-55% (`26.1m → 11.7m`, `1.6×–3.0×` faster on every task)**.
+
+### C. Terminal-Bench 2.1 `gen20` (`NovitaAI/tb21-code-debug`, `Qwen4-35B-A3B STQ-3`, Basalt `64K`)
+
+![Terminal-Bench 2.1 gen20 v11 vs v14](assets/tb21_v11_vs_v14.png)
+
+| Run (`Qwen4-35B-A3B STQ-3`, `n_concurrent=1`) | Pass Rate | Flips | Regressions | Total Steps (20 tasks) | Invalid Steps | Exceptions |
+|---|---:|---:|---:|---:|---:|---:|
+| `tb21-gen20-basalt-stq3-v11` (Baseline) | 10 / 20 (50.0%) | — | — | 1,339 | 6 | 0 |
+| **`tb21-gen20-basalt-stq3-v14` (`v0.3.1`)** | **13 / 20 (65.0%)** | **+3** | **0** | **927 (-30.8%)** | **1 (-83.3%)** | **0** |
+
+- **+3 Flips (`v11 FAIL → v14 PASS`):** `cancel-async-tasks` (`25 → 6` steps), `code-from-image` (`90 → 13` steps), `fix-ocaml-gc` (`101 → 65` steps).
+- **Zero regressions** across all 10 retained passes, with major step reductions on `fix-git` (`95 → 11`), `pypi-server` (`49 → 11`), `headless-terminal` (`37 → 18`), and `merge-diff-arc-agi-task` (`62 → 37`).
+
+---
+
 ## 3. Reproduction Commands
 
 ```bash

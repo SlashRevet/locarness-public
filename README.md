@@ -36,6 +36,21 @@ flowchart LR
 - **Make 2-bit models match 4-bit MoEs:** On isolated multi-file tasks, a **9.3 GB 2-bit dense model (`Qwen3.8-27B Q2_K_XL`)** under Locarness hits **95.8% (23/24)** — matching a **34 GB 4-bit MoE (`Qwen4-35B-A3B UD-Q4_K_XL`)** and jumping **+62.5 points** over its own Plain baseline (`33.3%`).
 - **Make 12–16 GB consumer GPUs viable for real coding:** Run at **16K context with thinking OFF** — replacing growing chat histories with AST-scoped prompts, Docker-sandboxed tests, `write_roots` locks, and automatic git rollback (**0 accepted regressions** across 312 runs).
 
+## Visual Highlights (`v0.3.2`)
+
+> **Same weights, pure harness lift:** Below are real, unedited results measured on a single consumer RTX 5080 (16 GB) across `Qwen3.5-9B Q8_0`, `Qwen3.8-27B Q2_K_XL` (9.15 GB 2-bit), and `Qwen4-35B-A3B STQ-3` (full tables & reproduction commands in [docs/BENCHMARKS.md](docs/BENCHMARKS.md)).
+
+![Qwen3.5-9B Q8_0 Pure Harness Lift](docs/assets/9b_harness_lift.png)
+
+![Qwen3.8-27B Q2 Control and Capability-Tier Speedup](docs/assets/27b_control_and_tier.png)
+
+![Terminal-Bench 2.1 gen20 v11 vs v14](docs/assets/tb21_v11_vs_v14.png)
+
+### Web UI Run Inspector (`locarness-ui`)
+Every step, tool call, diff, test digest, and `F-###` repair attempt is stored in SQLite (`store.db`) and inspectable live in the built-in FastAPI web UI (`uv run locarness-ui`):
+
+![Locarness Web UI Step Inspector on E09 Repair](docs/assets/locarness_ui_e09.png)
+
 ## Headline Results
 
 > **Benchmark version note:** The Spreadsheet Probe (`3×8`, 13 models), 3-Way Control Test, and SWE-bench Verified pilot below were recorded on **`Locarness v0.1.x` (`2026-11-26` baseline)** — *before* `v0.2.0–v0.2.4` added `autosplit`, `read_ref`, `scope_heal`, `triage`, and C/C++ `namespan`. Newer `v0.2.x` runs (such as the GBA stress test and Windows `1×8` reproduction) are tagged with their exact version in their respective docs.
@@ -92,7 +107,7 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 ## Roadmap
 
 - **`v0.1` – `v0.2`:** Stateless harness, 8-tool Slice MCP, `autosplit`, `read_ref`, `scope_heal`, `lc headless --local-exec`, and auditable benchmark receipts.
-- **`v0.3.0` – `v0.3.1` (Current Release):** Full GBA recompile stress test (`885/885` solo, `7/7` greenfield slices), `clean_feedback` + `descriptive_tools`, `#36` Layer 1 Slicing Archetypes, `#37` Best-Checkpoint & Cross-Restart Ratchet, `NOOP-CIRCUIT`, simplified 3-stage recovery (`9B Q8`: `47.9% → 89.0%` hidden, `7/8 ACC`, `0` reg; `27B Q2`: `8/8 FULL`, `93` final steps), and configurable `note_max_length` for capability-tier tuning.
+- **`v0.3.0` – `v0.3.2` (Current Release):** Full GBA recompile stress test (`885/885` solo, `7/7` greenfield slices), `clean_feedback` + `descriptive_tools`, `#36` Layer 1 Slicing Archetypes, `#37` Best-Checkpoint & Cross-Restart Ratchet, `NOOP-CIRCUIT`, simplified 3-stage recovery (`9B Q8`: **`47.9% → 89.0%`** hidden, `7/8 ACC`, `0` reg; `27B Q2`: **`8/8 FULL`**, `93` final steps, `-55%` time with 27B-tier tuning), and **Terminal-Bench 2.1 `gen20`: `10/20 → 13/20 (65.0%)`** (`+3` flips, `0` reg, `-30.8%` steps).
 - **`v0.4.0` (Next):** Larger real-repo **SWE-bench Verified / Terminal-Bench** validation + **#40 Capability-Tier Presets (`small | medium | large`)**, cleaned-up `.locarness/config.toml`, and `lc doctor` zero-cloud setup wizard.
 
 ## Documentation
@@ -111,4 +126,4 @@ bash scripts/setup.sh                   .\scripts\setup.ps1
 *Disclosure: Locarness and its documentation were built with AI coding assistants; all benchmark runs, Docker evaluations, and result receipts in `benchmarks/results/` are real and unedited.*
 
 ---
-Built from private commit `5d7cd4eb7816eef273b22ecd96cd1a1a42d1fe99`.
+Built from private commit `9639b5c67b2d0028c9948a280bfe70902d41fea8`.
